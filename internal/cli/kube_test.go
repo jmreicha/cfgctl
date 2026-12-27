@@ -657,6 +657,7 @@ func TestKube_DryRunFromEnv(t *testing.T) {
 		args []string
 		want string
 	}{
+		{[]string{"merge", "source.yaml"}, "Would merge:"},
 		{[]string{"delete", existingCtx}, "Would delete:"},
 		{[]string{"rename", existingCtx, "renamed"}, "Would rename:"},
 	}
@@ -664,6 +665,8 @@ func TestKube_DryRunFromEnv(t *testing.T) {
 		t.Run(tt.args[0], func(t *testing.T) {
 			dir := t.TempDir()
 			target := filepath.Join(dir, "config")
+			writeTestKubeconfig(t, filepath.Join(dir, "source.yaml"), testKubeconfig("new-ctx"))
+			t.Chdir(dir)
 			writeTestKubeconfig(t, target, testKubeconfig(existingCtx, "other"))
 			before, err := os.ReadFile(target)
 			if err != nil {
@@ -706,4 +709,32 @@ func captureStdout(t *testing.T, fn func()) string {
 	_ = w.Close()
 	out, _ := io.ReadAll(r)
 	return string(out)
+}
+
+// The export holds credentials, so it stays private even when it replaces a readable file.
+func TestKubeExport_FileIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	output := filepath.Join(dir, "exported.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	if err := os.WriteFile(output, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kubeconfig = target
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeExportCmd()
+	cmd.SetArgs([]string{existingCtx, "--output", output})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("export failed: %v", err)
+	}
+
+	info, err := os.Stat(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("export mode = %o, want 600", got)
+	}
 }

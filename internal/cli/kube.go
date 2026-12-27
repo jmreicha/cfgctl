@@ -141,7 +141,7 @@ func runKubeMerge(_ *cobra.Command, args []string) error {
 		}
 
 		mergeKubeconfigEntries(target, source)
-		fmt.Printf("  %s %s (%d contexts)\n", labelStyle.Render("Merged:"), pathStyle.Render(file), len(source.Contexts))
+		fmt.Printf("  %s %s (%d contexts)\n", labelStyle.Render(dryRunLabel("Merged:", "Would merge:")), pathStyle.Render(file), len(source.Contexts))
 	}
 
 	if err := writeKubeconfig(targetPath, target); err != nil {
@@ -378,7 +378,7 @@ Examples:
 			if err := os.MkdirAll(filepath.Dir(output), 0700); err != nil {
 				return fmt.Errorf("create directory: %w", err)
 			}
-			if err := os.WriteFile(output, content, 0600); err != nil {
+			if err := writePrivate(output, content); err != nil {
 				return fmt.Errorf("write file: %w", err)
 			}
 
