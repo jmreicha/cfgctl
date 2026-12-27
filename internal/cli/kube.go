@@ -93,11 +93,7 @@ func backupKubeconfig(path string) (string, error) {
 		return "", err
 	}
 	backupPath := path + ".bak"
-	if err := os.WriteFile(backupPath, data, 0600); err != nil {
-		return "", err
-	}
-	// WriteFile keeps an existing file's mode, and an older backup may be readable by others.
-	if err := os.Chmod(backupPath, 0600); err != nil {
+	if err := writePrivate(backupPath, data); err != nil {
 		return "", err
 	}
 	return backupPath, nil
@@ -152,7 +148,7 @@ func runKubeMerge(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("write kubeconfig: %w", err)
 	}
 
-	fmt.Printf("  %s %s\n", labelStyle.Render(writeLabel()), pathStyle.Render(targetPath))
+	fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Written:", "Would write:")), pathStyle.Render(targetPath))
 	return nil
 }
 
@@ -233,7 +229,7 @@ Examples:
 					delete(config.AuthInfos, userName)
 				}
 
-				fmt.Printf("  %s %s\n", labelStyle.Render("Deleted:"), sectionStyle.Render(name))
+				fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Deleted:", "Would delete:")), sectionStyle.Render(name))
 			}
 
 			if err := writeKubeconfig(targetPath, config); err != nil {
@@ -309,7 +305,7 @@ Examples:
 				return fmt.Errorf("write kubeconfig: %w", err)
 			}
 
-			fmt.Printf("  %s %s → %s\n", labelStyle.Render("Renamed:"), sectionStyle.Render(oldName), sectionStyle.Render(newName))
+			fmt.Printf("  %s %s → %s\n", labelStyle.Render(dryRunLabel("Renamed:", "Would rename:")), sectionStyle.Render(oldName), sectionStyle.Render(newName))
 			return nil
 		},
 	}
@@ -417,10 +413,29 @@ func userReferenced(config *api.Config, userName, exceptCtx string) bool {
 	return false
 }
 
-// writeLabel says whether the kubeconfig was written, or only would be in a dry run.
-func writeLabel() string {
+// dryRunLabel picks the label for what happened, or for what would happen in a dry run.
+func dryRunLabel(done, would string) string {
 	if dryRun {
-		return "Would write:"
+		return would
 	}
-	return "Written:"
+	return done
+}
+
+// writePrivate writes data readable only by its owner. An older file keeps its mode
+// on open, so it's truncated and locked down before the credentials go in.
+func writePrivate(path string, data []byte) (err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600) //nolint:gosec // path is the resolved kubeconfig plus .bak
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
+	if err := f.Chmod(0600); err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return err
 }

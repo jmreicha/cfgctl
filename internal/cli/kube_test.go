@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -647,4 +649,61 @@ func TestKubeMerge_BackupIsPrivate(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Errorf("backup mode = %o, want 600", got)
 	}
+}
+
+// CFGCTL_DRY_RUN reaches the kube commands through the root command, and the output says nothing changed.
+func TestKube_DryRunFromEnv(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"delete", existingCtx}, "Would delete:"},
+		{[]string{"rename", existingCtx, "renamed"}, "Would rename:"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args[0], func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "config")
+			writeTestKubeconfig(t, target, testKubeconfig(existingCtx, "other"))
+			before, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CFGCTL_DRY_RUN", "1")
+			defer func() { kubeconfig, dryRun, noBackup = "", false, false }()
+
+			cmd := NewRootCmd("test")
+			cmd.SetArgs(append([]string{"kube", "--kubeconfig", target}, tt.args...))
+			out := captureStdout(t, func() {
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("%s failed: %v", tt.args[0], err)
+				}
+			})
+
+			if after, _ := os.ReadFile(target); string(after) != string(before) {
+				t.Errorf("CFGCTL_DRY_RUN changed %s", target)
+			}
+			if _, err := os.Stat(target + ".bak"); !os.IsNotExist(err) {
+				t.Errorf("CFGCTL_DRY_RUN created a backup")
+			}
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("output = %q, want it to contain %q", out, tt.want)
+			}
+		})
+	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+	fn()
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	return string(out)
 }
