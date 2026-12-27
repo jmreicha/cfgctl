@@ -27,6 +27,11 @@ cfgctl provider configuration.`,
 			viper.SetEnvPrefix("CFGCTL")
 			viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 			viper.AutomaticEnv()
+			// This hook replaces the root one, so bind the env vars it would have.
+			_ = viper.BindPFlag("dry-run", cmd.Root().PersistentFlags().Lookup("dry-run"))
+			if !cmd.Root().PersistentFlags().Changed("dry-run") {
+				dryRun = viper.GetBool("dry-run")
+			}
 			_ = viper.BindPFlag("no-backup", cmd.Root().PersistentFlags().Lookup("no-backup"))
 			if !cmd.Root().PersistentFlags().Changed("no-backup") {
 				noBackup = viper.GetBool("no-backup")
@@ -70,6 +75,9 @@ func loadKubeconfig(path string) (*api.Config, error) {
 }
 
 func writeKubeconfig(path string, config *api.Config) error {
+	if dryRun {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
@@ -86,6 +94,10 @@ func backupKubeconfig(path string) (string, error) {
 	}
 	backupPath := path + ".bak"
 	if err := os.WriteFile(backupPath, data, 0600); err != nil {
+		return "", err
+	}
+	// WriteFile keeps an existing file's mode, and an older backup may be readable by others.
+	if err := os.Chmod(backupPath, 0600); err != nil {
 		return "", err
 	}
 	return backupPath, nil
@@ -140,7 +152,7 @@ func runKubeMerge(_ *cobra.Command, args []string) error {
 		return fmt.Errorf("write kubeconfig: %w", err)
 	}
 
-	fmt.Printf("  %s %s\n", labelStyle.Render("Written:"), pathStyle.Render(targetPath))
+	fmt.Printf("  %s %s\n", labelStyle.Render(writeLabel()), pathStyle.Render(targetPath))
 	return nil
 }
 
@@ -160,7 +172,7 @@ func mergeKubeconfigEntries(target, source *api.Config) {
 }
 
 func maybeBackup(path string) error {
-	if noBackup {
+	if noBackup || dryRun {
 		return nil
 	}
 	bp, err := backupKubeconfig(path)
@@ -362,6 +374,10 @@ Examples:
 				fmt.Print(string(content))
 				return nil
 			}
+			if dryRun {
+				fmt.Printf("  %s %s → %s\n", labelStyle.Render("Would export:"), sectionStyle.Render(contextName), pathStyle.Render(output))
+				return nil
+			}
 
 			if err := os.MkdirAll(filepath.Dir(output), 0700); err != nil {
 				return fmt.Errorf("create directory: %w", err)
@@ -399,4 +415,12 @@ func userReferenced(config *api.Config, userName, exceptCtx string) bool {
 		}
 	}
 	return false
+}
+
+// writeLabel says whether the kubeconfig was written, or only would be in a dry run.
+func writeLabel() string {
+	if dryRun {
+		return "Would write:"
+	}
+	return "Written:"
 }

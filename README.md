@@ -169,7 +169,9 @@ Manage kubeconfig files directly — merge, delete, rename, and export contexts
 without needing cfgctl provider configuration.
 
 All kube commands accept `--kubeconfig <path>` to target a specific file
-(default: `$KUBECONFIG` or `~/.kube/config`).
+(default: `$KUBECONFIG` or `~/.kube/config`). With `--dry-run`, they report
+what they would change and write nothing, not even a backup. The backup,
+`<kubeconfig>.bak`, is readable only by you.
 
 ```bash
 # Merge kubeconfig files into the target

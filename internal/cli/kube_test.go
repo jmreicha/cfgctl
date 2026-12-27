@@ -5,11 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
 )
 
-const testCtxName = "my-ctx"
+const (
+	testCtxName = "my-ctx"
+	existingCtx = "existing"
+)
 
 func writeTestKubeconfig(t *testing.T, path string, config *api.Config) {
 	t.Helper()
@@ -563,5 +567,84 @@ func TestKubeRename_ClusterNameDiffersFromContext(t *testing.T) {
 	}
 	if _, ok := result.Clusters["eks-cluster"]; !ok {
 		t.Fatal("expected eks-cluster to remain")
+	}
+}
+
+// A dry run must leave the kubeconfig and its backup untouched, for every command that writes.
+func TestKube_DryRunWritesNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  func() *cobra.Command
+		args func(dir string) []string
+	}{
+		{"merge", newKubeMergeCmd, func(dir string) []string { return []string{filepath.Join(dir, "source.yaml")} }},
+		{"delete", newKubeDeleteCmd, func(string) []string { return []string{existingCtx} }},
+		{"rename", newKubeRenameCmd, func(string) []string { return []string{existingCtx, "renamed"} }},
+		{"export", newKubeExportCmd, func(dir string) []string {
+			return []string{existingCtx, "--output", filepath.Join(dir, "exported.yaml")}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "config")
+			writeTestKubeconfig(t, target, testKubeconfig(existingCtx, "other"))
+			writeTestKubeconfig(t, filepath.Join(dir, "source.yaml"), testKubeconfig("new-ctx"))
+			before, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kubeconfig, dryRun, noBackup = target, true, false
+			defer func() { kubeconfig, dryRun = "", false }()
+
+			cmd := tt.cmd()
+			cmd.SetArgs(tt.args(dir))
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("%s failed: %v", tt.name, err)
+			}
+
+			after, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(before) {
+				t.Errorf("dry run changed %s", target)
+			}
+			for _, f := range []string{target + ".bak", filepath.Join(dir, "exported.yaml")} {
+				if _, err := os.Stat(f); !os.IsNotExist(err) {
+					t.Errorf("dry run created %s", f)
+				}
+			}
+		})
+	}
+}
+
+// The backup holds credentials, so it stays private even when an older, readable one exists.
+func TestKubeMerge_BackupIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	source := filepath.Join(dir, "source.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	writeTestKubeconfig(t, source, testKubeconfig("new-ctx"))
+	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kubeconfig, noBackup = target, false
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeMergeCmd()
+	cmd.SetArgs([]string{source})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("merge failed: %v", err)
+	}
+
+	info, err := os.Stat(target + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("backup mode = %o, want 600", got)
 	}
 }
