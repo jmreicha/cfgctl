@@ -738,3 +738,37 @@ func TestKubeExport_FileIsPrivate(t *testing.T) {
 		t.Errorf("export mode = %o, want 600", got)
 	}
 }
+
+// A reader that opened the old backup first must not see the new credentials.
+func TestKubeMerge_BackupReplacesOldFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	source := filepath.Join(dir, "source.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	writeTestKubeconfig(t, source, testKubeconfig("new-ctx"))
+	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(target + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+
+	kubeconfig, noBackup = target, false
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeMergeCmd()
+	cmd.SetArgs([]string{source})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("merge failed: %v", err)
+	}
+
+	seen, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(seen) != "old" {
+		t.Errorf("an open reader of the old backup saw %q, want %q", seen, "old")
+	}
+}

@@ -421,21 +421,24 @@ func dryRunLabel(done, would string) string {
 	return done
 }
 
-// writePrivate writes data readable only by its owner. An older file keeps its mode
-// on open, so it's truncated and locked down before the credentials go in.
+// writePrivate writes data readable only by its owner. It writes a new temp file and renames
+// it into place, so neither an older file's mode nor its open readers reach the credentials.
 func writePrivate(path string, data []byte) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600) //nolint:gosec // path is the resolved kubeconfig plus .bak
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if cerr := f.Close(); err == nil {
-			err = cerr
+		if err != nil {
+			_ = os.Remove(f.Name())
 		}
 	}()
-	if err := f.Chmod(0600); err != nil {
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
 		return err
 	}
-	_, err = f.Write(data)
-	return err
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
