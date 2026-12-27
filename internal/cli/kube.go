@@ -27,6 +27,11 @@ cfgctl provider configuration.`,
 			viper.SetEnvPrefix("CFGCTL")
 			viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 			viper.AutomaticEnv()
+			// This hook replaces the root one, so bind the env vars it would have.
+			_ = viper.BindPFlag("dry-run", cmd.Root().PersistentFlags().Lookup("dry-run"))
+			if !cmd.Root().PersistentFlags().Changed("dry-run") {
+				dryRun = viper.GetBool("dry-run")
+			}
 			_ = viper.BindPFlag("no-backup", cmd.Root().PersistentFlags().Lookup("no-backup"))
 			if !cmd.Root().PersistentFlags().Changed("no-backup") {
 				noBackup = viper.GetBool("no-backup")
@@ -70,6 +75,9 @@ func loadKubeconfig(path string) (*api.Config, error) {
 }
 
 func writeKubeconfig(path string, config *api.Config) error {
+	if dryRun {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
@@ -85,7 +93,7 @@ func backupKubeconfig(path string) (string, error) {
 		return "", err
 	}
 	backupPath := path + ".bak"
-	if err := os.WriteFile(backupPath, data, 0600); err != nil {
+	if err := writePrivate(backupPath, data); err != nil {
 		return "", err
 	}
 	return backupPath, nil
@@ -133,14 +141,14 @@ func runKubeMerge(_ *cobra.Command, args []string) error {
 		}
 
 		mergeKubeconfigEntries(target, source)
-		fmt.Printf("  %s %s (%d contexts)\n", labelStyle.Render("Merged:"), pathStyle.Render(file), len(source.Contexts))
+		fmt.Printf("  %s %s (%d contexts)\n", labelStyle.Render(dryRunLabel("Merged:", "Would merge:")), pathStyle.Render(file), len(source.Contexts))
 	}
 
 	if err := writeKubeconfig(targetPath, target); err != nil {
 		return fmt.Errorf("write kubeconfig: %w", err)
 	}
 
-	fmt.Printf("  %s %s\n", labelStyle.Render("Written:"), pathStyle.Render(targetPath))
+	fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Written:", "Would write:")), pathStyle.Render(targetPath))
 	return nil
 }
 
@@ -160,7 +168,7 @@ func mergeKubeconfigEntries(target, source *api.Config) {
 }
 
 func maybeBackup(path string) error {
-	if noBackup {
+	if noBackup || dryRun {
 		return nil
 	}
 	bp, err := backupKubeconfig(path)
@@ -221,7 +229,7 @@ Examples:
 					delete(config.AuthInfos, userName)
 				}
 
-				fmt.Printf("  %s %s\n", labelStyle.Render("Deleted:"), sectionStyle.Render(name))
+				fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Deleted:", "Would delete:")), sectionStyle.Render(name))
 			}
 
 			if err := writeKubeconfig(targetPath, config); err != nil {
@@ -297,7 +305,7 @@ Examples:
 				return fmt.Errorf("write kubeconfig: %w", err)
 			}
 
-			fmt.Printf("  %s %s → %s\n", labelStyle.Render("Renamed:"), sectionStyle.Render(oldName), sectionStyle.Render(newName))
+			fmt.Printf("  %s %s → %s\n", labelStyle.Render(dryRunLabel("Renamed:", "Would rename:")), sectionStyle.Render(oldName), sectionStyle.Render(newName))
 			return nil
 		},
 	}
@@ -362,11 +370,15 @@ Examples:
 				fmt.Print(string(content))
 				return nil
 			}
+			if dryRun {
+				fmt.Printf("  %s %s → %s\n", labelStyle.Render("Would export:"), sectionStyle.Render(contextName), pathStyle.Render(output))
+				return nil
+			}
 
 			if err := os.MkdirAll(filepath.Dir(output), 0700); err != nil {
 				return fmt.Errorf("create directory: %w", err)
 			}
-			if err := os.WriteFile(output, content, 0600); err != nil {
+			if err := writePrivate(output, content); err != nil {
 				return fmt.Errorf("write file: %w", err)
 			}
 
@@ -399,4 +411,34 @@ func userReferenced(config *api.Config, userName, exceptCtx string) bool {
 		}
 	}
 	return false
+}
+
+// dryRunLabel picks the label for what happened, or for what would happen in a dry run.
+func dryRunLabel(done, would string) string {
+	if dryRun {
+		return would
+	}
+	return done
+}
+
+// writePrivate writes data readable only by its owner. It writes a new temp file and renames
+// it into place, so neither an older file's mode nor its open readers reach the credentials.
+func writePrivate(path string, data []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(f.Name())
+		}
+	}()
+	if _, err = f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }

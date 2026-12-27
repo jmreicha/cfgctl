@@ -1,15 +1,21 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
 )
 
-const testCtxName = "my-ctx"
+const (
+	testCtxName = "my-ctx"
+	existingCtx = "existing"
+)
 
 func writeTestKubeconfig(t *testing.T, path string, config *api.Config) {
 	t.Helper()
@@ -563,5 +569,206 @@ func TestKubeRename_ClusterNameDiffersFromContext(t *testing.T) {
 	}
 	if _, ok := result.Clusters["eks-cluster"]; !ok {
 		t.Fatal("expected eks-cluster to remain")
+	}
+}
+
+// A dry run must leave the kubeconfig and its backup untouched, for every command that writes.
+func TestKube_DryRunWritesNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  func() *cobra.Command
+		args func(dir string) []string
+	}{
+		{"merge", newKubeMergeCmd, func(dir string) []string { return []string{filepath.Join(dir, "source.yaml")} }},
+		{"delete", newKubeDeleteCmd, func(string) []string { return []string{existingCtx} }},
+		{"rename", newKubeRenameCmd, func(string) []string { return []string{existingCtx, "renamed"} }},
+		{"export", newKubeExportCmd, func(dir string) []string {
+			return []string{existingCtx, "--output", filepath.Join(dir, "exported.yaml")}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "config")
+			writeTestKubeconfig(t, target, testKubeconfig(existingCtx, "other"))
+			writeTestKubeconfig(t, filepath.Join(dir, "source.yaml"), testKubeconfig("new-ctx"))
+			before, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kubeconfig, dryRun, noBackup = target, true, false
+			defer func() { kubeconfig, dryRun = "", false }()
+
+			cmd := tt.cmd()
+			cmd.SetArgs(tt.args(dir))
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("%s failed: %v", tt.name, err)
+			}
+
+			after, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != string(before) {
+				t.Errorf("dry run changed %s", target)
+			}
+			for _, f := range []string{target + ".bak", filepath.Join(dir, "exported.yaml")} {
+				if _, err := os.Stat(f); !os.IsNotExist(err) {
+					t.Errorf("dry run created %s", f)
+				}
+			}
+		})
+	}
+}
+
+// The backup holds credentials, so it stays private even when an older, readable one exists.
+func TestKubeMerge_BackupIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	source := filepath.Join(dir, "source.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	writeTestKubeconfig(t, source, testKubeconfig("new-ctx"))
+	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kubeconfig, noBackup = target, false
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeMergeCmd()
+	cmd.SetArgs([]string{source})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("merge failed: %v", err)
+	}
+
+	info, err := os.Stat(target + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("backup mode = %o, want 600", got)
+	}
+}
+
+// CFGCTL_DRY_RUN reaches the kube commands through the root command, and the output says nothing changed.
+func TestKube_DryRunFromEnv(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"merge", "source.yaml"}, "Would merge:"},
+		{[]string{"delete", existingCtx}, "Would delete:"},
+		{[]string{"rename", existingCtx, "renamed"}, "Would rename:"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.args[0], func(t *testing.T) {
+			dir := t.TempDir()
+			target := filepath.Join(dir, "config")
+			writeTestKubeconfig(t, filepath.Join(dir, "source.yaml"), testKubeconfig("new-ctx"))
+			t.Chdir(dir)
+			writeTestKubeconfig(t, target, testKubeconfig(existingCtx, "other"))
+			before, err := os.ReadFile(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CFGCTL_DRY_RUN", "1")
+			defer func() { kubeconfig, dryRun, noBackup = "", false, false }()
+
+			cmd := NewRootCmd("test")
+			cmd.SetArgs(append([]string{"kube", "--kubeconfig", target}, tt.args...))
+			out := captureStdout(t, func() {
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("%s failed: %v", tt.args[0], err)
+				}
+			})
+
+			if after, _ := os.ReadFile(target); string(after) != string(before) {
+				t.Errorf("CFGCTL_DRY_RUN changed %s", target)
+			}
+			if _, err := os.Stat(target + ".bak"); !os.IsNotExist(err) {
+				t.Errorf("CFGCTL_DRY_RUN created a backup")
+			}
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("output = %q, want it to contain %q", out, tt.want)
+			}
+		})
+	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+	fn()
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	return string(out)
+}
+
+// The export holds credentials, so it stays private even when it replaces a readable file.
+func TestKubeExport_FileIsPrivate(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	output := filepath.Join(dir, "exported.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	if err := os.WriteFile(output, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	kubeconfig = target
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeExportCmd()
+	cmd.SetArgs([]string{existingCtx, "--output", output})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("export failed: %v", err)
+	}
+
+	info, err := os.Stat(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("export mode = %o, want 600", got)
+	}
+}
+
+// A reader that opened the old backup first must not see the new credentials.
+func TestKubeMerge_BackupReplacesOldFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	source := filepath.Join(dir, "source.yaml")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	writeTestKubeconfig(t, source, testKubeconfig("new-ctx"))
+	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(target + ".bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close() }()
+
+	kubeconfig, noBackup = target, false
+	defer func() { kubeconfig = "" }()
+
+	cmd := newKubeMergeCmd()
+	cmd.SetArgs([]string{source})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("merge failed: %v", err)
+	}
+
+	seen, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(seen) != "old" {
+		t.Errorf("an open reader of the old backup saw %q, want %q", seen, "old")
 	}
 }
