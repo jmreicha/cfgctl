@@ -35,10 +35,10 @@ jobs:
           fi
         if: github.event_name == 'pull_request'
       - name: Install common-repo
-        # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
         # Unauthenticated release lookups hit the shared runner rate limit.
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        # nosemgrep: yaml.github-actions.security.gha-curl-pipe-shell.gha-curl-pipe-shell
         run: |
           curl -fsSL https://raw.githubusercontent.com/common-repo/common-repo/main/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
