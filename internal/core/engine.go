@@ -220,7 +220,8 @@ func (e *Engine) rollback(ctx context.Context, provider Provider, backupPath str
 		e.logger.Error("rollback failed", "provider", name, "error", err)
 		return
 	}
-	e.logger.Warn("generation failed, so the config was restored from its backup; if it had changed, that version is next to the backup, ending in .failed",
+	// Only errors print by default, and the user needs to know the file was put back.
+	e.logger.Error("config restored from its backup; if it had changed, that version is next to the backup, ending in .failed",
 		"provider", name, "backup", backupPath)
 }
 
