@@ -63,6 +63,7 @@ func printMetadataSummary(metadata map[string]interface{}) {
 	printMetadataValue(metadata, "hosts_from_history", "Hosts from history:")
 	printMetadataValue(metadata, "discovered_profiles", "Profiles discovered:")
 	printMetadataValue(metadata, "credential_profiles", "Credential profiles:")
+	printMetadataValue(metadata, "credentials_backup", "Credentials backup:")
 	printMetadataValue(metadata, "connections", "Connections:")
 }
 

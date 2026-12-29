@@ -116,6 +116,94 @@ func TestProviderGenerateCredentialsWithCredentialProcess(t *testing.T) {
 	}
 }
 
+func credentialsProvider(t *testing.T) (provider *Provider, credentialsPath string) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := DefaultConfig()
+	cfg.ConfigPath = filepath.Join(dir, "config")
+	cfg.CredentialsPath = filepath.Join(dir, "credentials")
+	cfg.GenerateCredentials = true
+	cfg.UseCredentialProcess = true
+	cfg.SSO.Region = testRegion
+	cfg.SSO.StartURL = testStartURL
+	cfg.TokenCachePaths = []string{t.TempDir()}
+	provider = NewProvider(cfg)
+	provider.discover = func(context.Context, *Config) ([]DiscoveredProfile, error) {
+		return []DiscoveredProfile{{AccountID: "111111111111", AccountName: "prod", RoleName: "Admin"}}, nil
+	}
+	if err := os.WriteFile(cfg.CredentialsPath, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return provider, cfg.CredentialsPath
+}
+
+func credentialsBackups(t *testing.T, credentialsPath string) []string {
+	t.Helper()
+	backups, err := filepath.Glob(credentialsPath + ".*.bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backups
+}
+
+func TestProviderGenerateBacksUpCredentials(t *testing.T) {
+	provider, path := credentialsProvider(t)
+
+	result, err := provider.Generate(context.Background(), &core.GenerateOptions{Force: true})
+	if err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+
+	backups := credentialsBackups(t, path)
+	if len(backups) != 1 {
+		t.Fatalf("backups = %v, want 1", backups)
+	}
+	got, err := os.ReadFile(backups[0]) // #nosec G304 -- path is from t.TempDir.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "mine" {
+		t.Errorf("backup = %q, want %q", got, "mine")
+	}
+	if result.Metadata["credentials_backup"] != backups[0] {
+		t.Errorf("credentials_backup = %v, want %q", result.Metadata["credentials_backup"], backups[0])
+	}
+}
+
+func TestProviderGenerateNoBackupSkipsCredentialsBackup(t *testing.T) {
+	provider, path := credentialsProvider(t)
+
+	if _, err := provider.Generate(context.Background(), &core.GenerateOptions{Force: true, NoBackup: true}); err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+	if backups := credentialsBackups(t, path); len(backups) != 0 {
+		t.Errorf("backups = %v, want none", backups)
+	}
+}
+
+func TestProviderGenerateKeepsCredentialsWhenBackupFails(t *testing.T) {
+	provider, path := credentialsProvider(t)
+	// Without read permission the file can't be copied, but it could still be overwritten.
+	if err := os.Chmod(path, 0o200); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := provider.Generate(context.Background(), &core.GenerateOptions{Force: true}); err == nil {
+		t.Error("expected an error when the backup fails")
+	}
+
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path) // #nosec G304 -- path is from t.TempDir.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "mine" {
+		t.Errorf("credentials = %q, want them unchanged", got)
+	}
+}
+
 func TestProviderBackupNoFile(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.ConfigPath = filepath.Join(t.TempDir(), "nonexistent")

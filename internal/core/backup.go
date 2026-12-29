@@ -41,14 +41,19 @@ func BackupFile(srcPath string) (string, error) {
 		return "", nil
 	}
 
-	timestamp := time.Now().Format("20060102-150405")
-	backupPath := fmt.Sprintf("%s.%s.bak", srcPath, timestamp)
-
-	if err := copyFile(srcPath, backupPath); err != nil {
-		return "", fmt.Errorf("backup %q: %w", srcPath, err)
+	base := fmt.Sprintf("%s.%s", srcPath, time.Now().Format("20060102-150405"))
+	backupPath := base + ".bak"
+	// Never overwrite a backup made in the same second: it may hold the only copy of the original.
+	for n := 2; ; n++ {
+		err := copyNewFile(srcPath, backupPath)
+		if err == nil {
+			return backupPath, nil
+		}
+		if !os.IsExist(err) {
+			return "", fmt.Errorf("backup %q: %w", srcPath, err)
+		}
+		backupPath = fmt.Sprintf("%s-%d.bak", base, n)
 	}
-
-	return backupPath, nil
 }
 
 // BackupMetadata contains information about a backup.
@@ -209,8 +214,17 @@ func (bm *BackupManager) readMetadata(path string) (*BackupMetadata, error) {
 	return &metadata, nil
 }
 
-// copyFile copies a file from src to dst.
+// copyFile copies a file from src to dst, and overwrites dst.
 func copyFile(src, dst string) error {
+	return copyWithFlags(src, dst, os.O_TRUNC)
+}
+
+// copyNewFile copies a file from src to dst, and fails when dst exists.
+func copyNewFile(src, dst string) error {
+	return copyWithFlags(src, dst, os.O_EXCL)
+}
+
+func copyWithFlags(src, dst string, flags int) (err error) {
 	// #nosec G304 -- paths are from internal configuration
 	sourceFile, err := os.Open(filepath.Clean(src))
 	if err != nil {
@@ -229,7 +243,7 @@ func copyFile(src, dst string) error {
 	}
 
 	// #nosec G304 -- paths are from internal configuration
-	destFile, err := os.OpenFile(filepath.Clean(dst), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, sourceInfo.Mode())
+	destFile, err := os.OpenFile(filepath.Clean(dst), os.O_CREATE|os.O_WRONLY|flags, sourceInfo.Mode())
 	if err != nil {
 		return err
 	}

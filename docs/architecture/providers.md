@@ -68,7 +68,7 @@ Creates or updates the configuration files managed by this provider.
 
 Creates a backup of existing configuration files before generation. Returns the backup path or empty string if no backup was needed.
 
-`BaseProvider` copies the config file to `<config>.<timestamp>.bak`. A provider can override it.
+`BaseProvider` copies the config file to `<config>.<timestamp>.bak`. A second backup in the same second gets a `-2` suffix. A provider can override it. A provider that writes other files, such as the AWS credentials file, backs those up in `Generate()` unless `opts.NoBackup` is set.
 
 #### Restore(ctx context.Context, backupPath string) error
 

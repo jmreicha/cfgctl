@@ -109,7 +109,7 @@ the latest discovery. Pruning only applies to profiles marked with the marker ke
 Before writing to `~/.aws/config`:
 
 1. Check if file exists
-2. If exists, create backup: `~/.aws/config.bak.YYYYMMDD-HHMMSS`
+2. If exists, create backup: `~/.aws/config.YYYYMMDD-HHMMSS.bak`, and never overwrite an earlier backup
 3. Write new config
 
 ## Configuration
@@ -200,7 +200,7 @@ cfgctl generate aws --credentials
 # Dry run
 cfgctl generate aws --dry-run
 
-# Force overwrite (no backup prompt)
+# Force overwrite (still makes a backup)
 cfgctl generate aws --force
 
 # Demo mode (fake data, no AWS calls)
@@ -383,7 +383,7 @@ Required tools:
 1. **Direct API vs Shell Out**: Use AWS SSO APIs directly for full control and no external dependencies.
 2. **Single SSO Instance**: One start_url per config; run multiple times for multiple SSO instances.
 3. **No Auto-Login**: Prompt user to login manually; keeps provider stateless and simple.
-4. **Backup Always**: Always backup existing config unless `--force` or `no_backup: true`.
+4. **Backup Always**: Always back up the config and credentials files before overwriting them, unless `--no-backup` is set.
 5. **Native SSO Fields by Default**: Use `sso_*` fields; `credential_process` is opt-in.
 6. **Filter During Discovery**: Apply role filter early to reduce API calls.
 7. **Shared SSO Sessions**: Generate `[sso-session <name>]` and reference via `sso_session`.

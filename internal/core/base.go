@@ -74,13 +74,15 @@ func (b *BaseProvider) Restore(_ context.Context, backupPath string) error {
 	if b == nil || b.config == nil {
 		return errors.New("provider config is nil")
 	}
-	if err := restoreFile(backupPath, b.config.GetConfigPath()); err != nil {
+	if err := RestoreFile(backupPath, b.config.GetConfigPath()); err != nil {
 		return fmt.Errorf("restore %q provider from %q: %w", b.name, backupPath, err)
 	}
 	return nil
 }
 
-func restoreFile(backupPath, path string) error {
+// RestoreFile copies a backup made by BackupFile over path. When path has changed
+// since the backup, the replaced version is kept as <path>.<timestamp>.failed.bak.
+func RestoreFile(backupPath, path string) error {
 	original, err := os.ReadFile(filepath.Clean(backupPath))
 	if err != nil {
 		return err
