@@ -68,11 +68,11 @@ Creates or updates the configuration files managed by this provider.
 
 Creates a backup of existing configuration files before generation. Returns the backup path or empty string if no backup was needed.
 
-Backups are typically handled by the core engine's BackupManager, but providers can implement custom backup logic if needed.
+`BaseProvider` copies the config file to `<config>.<timestamp>.bak`. A provider can override it.
 
 #### Restore(ctx context.Context, backupPath string) error
 
-Restores configuration from a backup. The `backupPath` should be a path returned by `Backup()`.
+Restores configuration from a backup. The `backupPath` should be a path returned by `Backup()`. If the config changed after the backup, `BaseProvider` first keeps that version as `<config>.<timestamp>.failed.bak`.
 
 #### Clean(ctx context.Context) error
 

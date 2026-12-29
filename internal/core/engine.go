@@ -167,7 +167,7 @@ func (e *Engine) runProvider(ctx context.Context, provider Provider, opts *Execu
 	result, err := e.generateProvider(ctx, provider, opts)
 	if err != nil {
 		e.logger.Error("generation failed", "provider", name, "error", err)
-		e.rollback(name, backupPath)
+		e.rollback(ctx, provider, backupPath)
 		return nil, fmt.Errorf("generation failed for provider %q: %w", name, friendlyError(err))
 	}
 
@@ -210,16 +210,19 @@ func (e *Engine) backupIfNeeded(ctx context.Context, provider Provider, opts *Ex
 	return backupPath, nil
 }
 
-func (e *Engine) rollback(name, backupPath string) {
+func (e *Engine) rollback(ctx context.Context, provider Provider, backupPath string) {
 	if backupPath == "" {
 		return
 	}
+	name := provider.Name()
 	e.logger.Info("attempting rollback", "provider", name)
-	if err := e.backupManager.Restore(backupPath); err != nil {
+	if err := provider.Restore(ctx, backupPath); err != nil {
 		e.logger.Error("rollback failed", "provider", name, "error", err)
 		return
 	}
-	e.logger.Info("rollback successful", "provider", name)
+	// Only errors print by default, and the user needs to know the file was put back.
+	e.logger.Error("config is back to its backup; if it had changed, that version is next to the backup, ending in .failed.bak",
+		"provider", name, "backup", backupPath)
 }
 
 // ValidateAll validates all providers without generating anything.
