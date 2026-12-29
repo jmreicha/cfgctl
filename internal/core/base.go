@@ -98,7 +98,7 @@ func RestoreFile(backupPath, path string) error {
 		// Someone else, such as the AWS CLI, may have edited the config since the backup.
 		// The name ends in .bak so that excludes for backups, such as kube merge's, cover it.
 		kept := strings.TrimSuffix(backupPath, ".bak") + ".failed.bak"
-		if err := copyFile(path, kept); err != nil {
+		if err := copyNewFile(path, kept); err != nil {
 			return err
 		}
 	}

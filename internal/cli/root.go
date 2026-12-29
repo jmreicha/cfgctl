@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -81,17 +82,10 @@ func NewRootCmd(version string) *cobra.Command {
 			if !cmd.Root().PersistentFlags().Changed("config") {
 				cfgFile = viper.GetString("config")
 			}
-			if !cmd.Root().PersistentFlags().Changed("dry-run") {
-				dryRun = viper.GetBool("dry-run")
-			}
-			if !cmd.Root().PersistentFlags().Changed("debug") {
-				debug = viper.GetBool("debug")
-			}
-			if !cmd.Root().PersistentFlags().Changed("verbose") {
-				verbose = viper.GetBool("verbose")
-			}
-			if !cmd.Root().PersistentFlags().Changed("no-backup") {
-				noBackup = viper.GetBool("no-backup")
+			if err := applyEnvBools(cmd.Root().PersistentFlags(), map[string]*bool{
+				"dry-run": &dryRun, "debug": &debug, "verbose": &verbose, "no-backup": &noBackup,
+			}); err != nil {
+				return err
 			}
 
 			return initializeComponents()
@@ -135,8 +129,41 @@ func bindFlags(flags *pflag.FlagSet, names ...string) error {
 	return nil
 }
 
+// applyEnvBools sets each option from its env var, unless its flag was set. It rejects a value that
+// isn't a bool, because reading CFGCTL_DRY_RUN=yes as false would do a real run.
+func applyEnvBools(flags *pflag.FlagSet, options map[string]*bool) error {
+	for name, option := range options {
+		if flags.Changed(name) {
+			continue
+		}
+		value := viper.GetString(name)
+		if value == "" {
+			value = "false"
+		}
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			env := "CFGCTL_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+			return fmt.Errorf("%s is %q, want true or false", env, value)
+		}
+		*option = parsed
+	}
+	return nil
+}
+
 // initializeComponents sets up the core components needed by all commands.
 func initializeComponents() error {
+	var err error
+	config, err = core.LoadConfig(cfgFile)
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if config == nil {
+		config = core.NewConfig()
+	}
+	resolveOption("verbose", &verbose, &config.Verbose)
+	resolveOption("dry-run", &dryRun, &config.DryRun)
+	resolveOption("no-backup", &noBackup, &config.NoBackup)
+
 	logLevel := slog.LevelError
 	if verbose {
 		logLevel = slog.LevelInfo
@@ -148,30 +175,20 @@ func initializeComponents() error {
 		Level: logLevel,
 	}))
 
-	var err error
-	config, err = core.LoadConfig(cfgFile)
-	if err != nil {
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	if config == nil {
-		config = core.NewConfig()
-	}
-
-	if verbose {
-		config.Verbose = true
-	}
-	if dryRun {
-		config.DryRun = true
-	}
-	if noBackup {
-		config.NoBackup = true
-	}
-
 	registry = core.NewRegistry()
 	backupManager = core.NewBackupManager("")
 	engine = core.NewEngine(registry, backupManager, config, logger)
 
 	return registerProviders()
+}
+
+// resolveOption makes the CLI option and the config file agree. A flag or env var wins over the file.
+func resolveOption(name string, option, fromFile *bool) {
+	// IsSet is false for a flag that only has its default.
+	if !*option && !viper.IsSet(name) {
+		*option = *fromFile
+	}
+	*fromFile = *option
 }
 
 // registerProviders registers every provider with its config, after the CLI flags are applied to it.

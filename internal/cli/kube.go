@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 var kubeconfig string
@@ -31,13 +33,7 @@ cfgctl provider configuration.`,
 			if err := bindFlags(cmd.Root().PersistentFlags(), "dry-run", "no-backup"); err != nil {
 				return err
 			}
-			if !cmd.Root().PersistentFlags().Changed("dry-run") {
-				dryRun = viper.GetBool("dry-run")
-			}
-			if !cmd.Root().PersistentFlags().Changed("no-backup") {
-				noBackup = viper.GetBool("no-backup")
-			}
-			return nil
+			return applyEnvBools(cmd.Root().PersistentFlags(), map[string]*bool{"dry-run": &dryRun, "no-backup": &noBackup})
 		},
 	}
 
@@ -83,21 +79,6 @@ func writeKubeconfig(path string, config *api.Config) error {
 		return fmt.Errorf("create directory: %w", err)
 	}
 	return clientcmd.WriteToFile(*config, path)
-}
-
-func backupKubeconfig(path string) (string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // path is resolved from flag/env/default, not user-uploaded
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	backupPath := path + ".bak"
-	if err := writePrivate(backupPath, data); err != nil {
-		return "", err
-	}
-	return backupPath, nil
 }
 
 // newKubeMergeCmd merges one or more kubeconfig files into the target.
@@ -172,7 +153,7 @@ func maybeBackup(path string) error {
 	if noBackup || dryRun {
 		return nil
 	}
-	bp, err := backupKubeconfig(path)
+	bp, err := core.BackupFile(path)
 	if err != nil {
 		return fmt.Errorf("backup failed: %w", err)
 	}

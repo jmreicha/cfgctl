@@ -34,7 +34,7 @@ func NewBackupManager(backupDir string) *BackupManager {
 	}
 }
 
-// BackupFile creates a timestamped copy of the file at srcPath.
+// BackupFile creates a timestamped copy of the file at srcPath, readable only by its owner.
 // Returns the backup path, or empty string if the source does not exist.
 func BackupFile(srcPath string) (string, error) {
 	if _, err := os.Stat(srcPath); os.IsNotExist(err) {
@@ -216,15 +216,20 @@ func (bm *BackupManager) readMetadata(path string) (*BackupMetadata, error) {
 
 // copyFile copies a file from src to dst, and overwrites dst.
 func copyFile(src, dst string) error {
-	return copyWithFlags(src, dst, os.O_TRUNC)
+	sourceInfo, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	return copyWithFlags(src, dst, os.O_TRUNC, sourceInfo.Mode())
 }
 
-// copyNewFile copies a file from src to dst, and fails when dst exists.
+// copyNewFile copies a file from src to dst, and fails when dst exists. Only its owner
+// can read dst, because backups often hold credentials.
 func copyNewFile(src, dst string) error {
-	return copyWithFlags(src, dst, os.O_EXCL)
+	return copyWithFlags(src, dst, os.O_EXCL, 0o600)
 }
 
-func copyWithFlags(src, dst string, flags int) (err error) {
+func copyWithFlags(src, dst string, flags int, mode os.FileMode) (err error) {
 	// #nosec G304 -- paths are from internal configuration
 	sourceFile, err := os.Open(filepath.Clean(src))
 	if err != nil {
@@ -236,14 +241,8 @@ func copyWithFlags(src, dst string, flags int) (err error) {
 		}
 	}()
 
-	// Get source file permissions
-	sourceInfo, err := sourceFile.Stat()
-	if err != nil {
-		return err
-	}
-
 	// #nosec G304 -- paths are from internal configuration
-	destFile, err := os.OpenFile(filepath.Clean(dst), os.O_CREATE|os.O_WRONLY|flags, sourceInfo.Mode())
+	destFile, err := os.OpenFile(filepath.Clean(dst), os.O_CREATE|os.O_WRONLY|flags, mode)
 	if err != nil {
 		return err
 	}
