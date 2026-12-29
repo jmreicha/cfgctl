@@ -294,6 +294,51 @@ func TestBaseProvider_Restore_MissingBackupKeepsConfig(t *testing.T) {
 	}
 }
 
+func TestBaseProvider_Restore_KeepsTheVersionItReplaces(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	backup := path + ".20260102-030405.bak"
+	files := map[string]string{path: "edited meanwhile", backup: "original"}
+	for file, content := range files {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := newTestBase(true, path).Restore(context.Background(), backup); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+
+	want := map[string]string{path: "original", backup: "original", backup + ".failed": "edited meanwhile"}
+	for file, content := range want {
+		got, err := os.ReadFile(file) // #nosec G304 -- file is from t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != content {
+			t.Errorf("%s = %q, want %q", filepath.Base(file), got, content)
+		}
+	}
+}
+
+func TestBaseProvider_Restore_UnchangedConfigKeepsNoCopy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := newTestBase(true, path)
+	backup, err := b.Backup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := b.Restore(context.Background(), backup); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+	if _, err := os.Stat(backup + ".failed"); !os.IsNotExist(err) {
+		t.Errorf("expected no copy of an unchanged config, got %v", err)
+	}
+}
+
 func TestBaseProvider_NeedsBackup_NilConfig(t *testing.T) {
 	b := &BaseProvider{name: "test", config: nil}
 	needs, err := b.NeedsBackup(nil)

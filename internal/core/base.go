@@ -1,10 +1,12 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // ManagedConfig extends ProviderConfig with the lifecycle metadata that
@@ -65,15 +67,37 @@ func (b *BaseProvider) Backup(_ context.Context) (string, error) {
 	return BackupFile(b.config.GetConfigPath())
 }
 
-// Restore copies a backup made by Backup over the config file.
+// Restore copies a backup made by Backup over the config file. When the config
+// has changed since the backup, the replaced version is kept as <backupPath>.failed.
 func (b *BaseProvider) Restore(_ context.Context, backupPath string) error {
 	if b == nil || b.config == nil {
 		return errors.New("provider config is nil")
 	}
-	if err := copyFile(backupPath, b.config.GetConfigPath()); err != nil {
+	if err := restoreFile(backupPath, b.config.GetConfigPath()); err != nil {
 		return fmt.Errorf("restore %q provider from %q: %w", b.name, backupPath, err)
 	}
 	return nil
+}
+
+func restoreFile(backupPath, path string) error {
+	original, err := os.ReadFile(filepath.Clean(backupPath))
+	if err != nil {
+		return err
+	}
+	current, err := os.ReadFile(filepath.Clean(path))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err == nil {
+		if bytes.Equal(original, current) {
+			return nil
+		}
+		// Someone else, such as the AWS CLI, may have edited the config since the backup.
+		if err := copyFile(path, backupPath+".failed"); err != nil {
+			return err
+		}
+	}
+	return copyFile(backupPath, path)
 }
 
 // NeedsBackup returns true when a backup is warranted: provider is enabled,

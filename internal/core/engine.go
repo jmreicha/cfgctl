@@ -220,7 +220,8 @@ func (e *Engine) rollback(ctx context.Context, provider Provider, backupPath str
 		e.logger.Error("rollback failed", "provider", name, "error", err)
 		return
 	}
-	e.logger.Info("rollback successful", "provider", name)
+	e.logger.Warn("generation failed, so the config was restored from its backup; if it had changed, that version is next to the backup, ending in .failed",
+		"provider", name, "backup", backupPath)
 }
 
 // ValidateAll validates all providers without generating anything.
