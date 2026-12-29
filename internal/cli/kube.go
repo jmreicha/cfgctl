@@ -33,13 +33,7 @@ cfgctl provider configuration.`,
 			if err := bindFlags(cmd.Root().PersistentFlags(), "dry-run", "no-backup"); err != nil {
 				return err
 			}
-			if !cmd.Root().PersistentFlags().Changed("dry-run") {
-				dryRun = viper.GetBool("dry-run")
-			}
-			if !cmd.Root().PersistentFlags().Changed("no-backup") {
-				noBackup = viper.GetBool("no-backup")
-			}
-			return nil
+			return applyEnvBools(cmd.Root().PersistentFlags(), map[string]*bool{"dry-run": &dryRun, "no-backup": &noBackup})
 		},
 	}
 

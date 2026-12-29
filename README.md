@@ -79,7 +79,7 @@ These flags apply to all commands:
 | `-v / --verbose` | `CFGCTL_VERBOSE`   | Verbose provider output                               |
 | `--no-backup`    | `CFGCTL_NO_BACKUP` | Skip backup creation before generation                |
 
-Environment variables take effect when the corresponding flag is not explicitly set. Flag values always win.
+Environment variables take effect when the corresponding flag is not explicitly set. Flag values always win. A value other than `true` or `false` (or `1` or `0`) is an error.
 
 The config file can set `dry_run`, `verbose`, and `no_backup`. A flag or env var wins over it. The `kube` commands don't read the config file.
 

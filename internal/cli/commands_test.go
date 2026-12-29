@@ -294,6 +294,66 @@ func TestCleanCmd_WithArgs(t *testing.T) {
 	}
 }
 
+func TestCleanCmd_DryRunDeletesNothing(t *testing.T) {
+	provider := &commandProvider{name: "alpha"}
+	setupCommandEngine(t, provider)
+	dryRun = true
+	defer func() { dryRun = false }()
+
+	cmd := newCleanCmd()
+	cmd.SetArgs([]string{"alpha"})
+	out := captureStdout(t, func() {
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("clean command failed: %v", err)
+		}
+	})
+
+	if provider.cleanCalled {
+		t.Error("dry run cleaned the provider")
+	}
+	if !strings.Contains(out, "Would clean:") {
+		t.Errorf("output = %q, want it to say what would be cleaned", out)
+	}
+}
+
+// A typo in CFGCTL_DRY_RUN must not turn into a real run.
+func TestEnvVarInvalidBool(t *testing.T) {
+	for _, args := range [][]string{{"list"}, {"kube", "export", "missing"}} {
+		t.Run(args[0], func(t *testing.T) {
+			t.Setenv("CFGCTL_DRY_RUN", "yes")
+			cfgFile = ""
+
+			cmd := NewRootCmd("test")
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs(args)
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "CFGCTL_DRY_RUN") {
+				t.Errorf("error = %v, want it to name CFGCTL_DRY_RUN", err)
+			}
+		})
+	}
+}
+
+func TestValidateCmd_ShowsConfigFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cfgctl.yaml")
+	if err := os.WriteFile(path, []byte("verbose: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setupCommandEngine(t, &commandProvider{name: "alpha"})
+	cfgFile, verbose = path, true
+	defer func() { cfgFile, verbose = "", false }()
+
+	out := captureStdout(t, func() {
+		if err := newValidateCmd().Execute(); err != nil {
+			t.Fatalf("validate failed: %v", err)
+		}
+	})
+	if !strings.Contains(out, path) {
+		t.Errorf("output = %q, want it to show %s", out, path)
+	}
+}
+
 func TestCleanCmd_Error(t *testing.T) {
 	provider := &commandProvider{name: "alpha", cleanErr: errors.New("disk full")}
 	setupCommandEngine(t, provider)

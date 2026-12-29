@@ -30,10 +30,12 @@ Examples:
 
 			fmt.Println()
 			for _, providerName := range args {
-				if err := engine.CleanProvider(ctx, providerName); err != nil {
-					return fmt.Errorf("failed to clean %s: %w", providerName, err)
+				if !dryRun {
+					if err := engine.CleanProvider(ctx, providerName); err != nil {
+						return fmt.Errorf("failed to clean %s: %w", providerName, err)
+					}
 				}
-				fmt.Printf("  %s %s\n", labelStyle.Render("Cleaned:"), sectionStyle.Render(providerName))
+				fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Cleaned:", "Would clean:")), sectionStyle.Render(providerName))
 			}
 			fmt.Println()
 

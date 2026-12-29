@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 
 	"github.com/jmreicha/cfgctl/internal/core"
 )
@@ -23,7 +22,10 @@ func newValidateCmd() *cobra.Command {
 			fmt.Println()
 
 			if verbose {
-				configPath := viper.ConfigFileUsed()
+				configPath := cfgFile
+				if configPath == "" {
+					configPath = core.FindConfigFile()
+				}
 				if configPath == "" {
 					searchPaths := core.FindConfigSearchPaths()
 					fmt.Printf("%s %s\n\n", labelStyle.Render("Config:"), warningStyle.Render("not found (searched: "+strings.Join(searchPaths, ", ")+")"))

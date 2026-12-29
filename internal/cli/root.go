@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -81,17 +82,10 @@ func NewRootCmd(version string) *cobra.Command {
 			if !cmd.Root().PersistentFlags().Changed("config") {
 				cfgFile = viper.GetString("config")
 			}
-			if !cmd.Root().PersistentFlags().Changed("dry-run") {
-				dryRun = viper.GetBool("dry-run")
-			}
-			if !cmd.Root().PersistentFlags().Changed("debug") {
-				debug = viper.GetBool("debug")
-			}
-			if !cmd.Root().PersistentFlags().Changed("verbose") {
-				verbose = viper.GetBool("verbose")
-			}
-			if !cmd.Root().PersistentFlags().Changed("no-backup") {
-				noBackup = viper.GetBool("no-backup")
+			if err := applyEnvBools(cmd.Root().PersistentFlags(), map[string]*bool{
+				"dry-run": &dryRun, "debug": &debug, "verbose": &verbose, "no-backup": &noBackup,
+			}); err != nil {
+				return err
 			}
 
 			return initializeComponents()
@@ -131,6 +125,27 @@ func bindFlags(flags *pflag.FlagSet, names ...string) error {
 		if err := viper.BindPFlag(name, flag); err != nil {
 			return fmt.Errorf("bind --%s: %w", name, err)
 		}
+	}
+	return nil
+}
+
+// applyEnvBools sets each option from its env var, unless its flag was set. It rejects a value that
+// isn't a bool, because reading CFGCTL_DRY_RUN=yes as false would do a real run.
+func applyEnvBools(flags *pflag.FlagSet, options map[string]*bool) error {
+	for name, option := range options {
+		if flags.Changed(name) {
+			continue
+		}
+		value := viper.GetString(name)
+		if value == "" {
+			value = "false"
+		}
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			env := "CFGCTL_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+			return fmt.Errorf("%s is %q, want true or false", env, value)
+		}
+		*option = parsed
 	}
 	return nil
 }
