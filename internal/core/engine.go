@@ -81,8 +81,6 @@ type ExecuteOptions struct {
 
 // Execute runs the generation process for the specified providers.
 // Returns a map of provider names to their results, or an error if the process fails.
-//
-//nolint:gocognit // Execution flow coordinates multiple phases and providers.
 func (e *Engine) Execute(ctx context.Context, opts *ExecuteOptions) (map[string]*Result, error) {
 	if opts == nil {
 		opts = &ExecuteOptions{}
@@ -101,7 +99,6 @@ func (e *Engine) Execute(ctx context.Context, opts *ExecuteOptions) (map[string]
 	e.logger.Info("starting generation", "provider_count", len(providers))
 
 	results := make(map[string]*Result)
-	backups := make(map[string]string)
 
 	// Execute each provider
 	total := len(providers)
@@ -109,83 +106,17 @@ func (e *Engine) Execute(ctx context.Context, opts *ExecuteOptions) (map[string]
 		providerName := provider.Name()
 		e.logger.Info("processing provider", "provider", providerName)
 
-		if !e.providerEnabled(providerName) {
-			result := &Result{
-				Provider: providerName,
-				Warnings: []string{providerName + " provider is disabled"},
-			}
-			results[providerName] = result
+		if skipped := e.skipProvider(providerName); skipped != nil {
+			results[providerName] = skipped
 			continue
-		}
-
-		missingTools := e.providerMissingTools(providerName)
-		if len(missingTools) > 0 {
-			msg := fmt.Sprintf("%s provider is missing tools: %s. Continue anyway?", providerName, strings.Join(missingTools, ", "))
-			if e.prompter == nil || !e.prompter.Confirm(msg) {
-				result := &Result{
-					Provider: providerName,
-					Warnings: []string{fmt.Sprintf("%s provider skipped: missing tools %s", providerName, strings.Join(missingTools, ", "))},
-				}
-				results[providerName] = result
-				continue
-			}
 		}
 
 		e.status.UpdateStatus(fmt.Sprintf("[%d/%d] Generating %s configuration...", i+1, total, providerName))
 
-		// Phase 1: Validate
-		if err := e.validateProvider(ctx, provider); err != nil {
-			return results, fmt.Errorf("validation failed for provider %q: %w", providerName, err)
-		}
-
-		// Phase 2: Backup (unless disabled or dry-run)
-		var backupPath string
-		shouldBackup := !opts.NoBackup && !opts.DryRun
-		if shouldBackup {
-			if decider, ok := provider.(BackupDecider); ok {
-				backupNeeded, err := decider.NeedsBackup(&GenerateOptions{
-					DryRun:  opts.DryRun,
-					Force:   opts.Force,
-					Replace: opts.Replace,
-					Verbose: opts.Verbose,
-					Config:  e.config.GetProviderConfig(providerName),
-				})
-				if err != nil {
-					return results, fmt.Errorf("backup check failed for provider %q: %w", providerName, err)
-				}
-				shouldBackup = backupNeeded
-			}
-		}
-		if shouldBackup {
-			backupPath, err = e.backupProvider(ctx, provider)
-			if err != nil {
-				e.logger.Warn("backup failed", "provider", providerName, "error", err)
-			} else if backupPath != "" {
-				backups[providerName] = backupPath
-				e.logger.Info("backup created", "provider", providerName, "path", backupPath)
-			}
-		}
-
-		// Phase 3: Generate
-		result, err := e.generateProvider(ctx, provider, opts)
+		result, err := e.runProvider(ctx, provider, opts)
 		if err != nil {
-			e.logger.Error("generation failed", "provider", providerName, "error", err)
-
-			// Attempt rollback if we have a backup
-			if backupPath != "" {
-				e.logger.Info("attempting rollback", "provider", providerName)
-				if rollbackErr := e.backupManager.Restore(backupPath); rollbackErr != nil {
-					e.logger.Error("rollback failed", "provider", providerName, "error", rollbackErr)
-				} else {
-					e.logger.Info("rollback successful", "provider", providerName)
-				}
-			}
-
-			return results, fmt.Errorf("generation failed for provider %q: %w", providerName, friendlyError(err))
+			return results, err
 		}
-
-		result.BackupPath = backupPath
-		result.DryRun = opts.DryRun
 		results[providerName] = result
 
 		e.logger.Info("provider completed", "provider", providerName, "files_created", len(result.FilesCreated))
@@ -193,6 +124,102 @@ func (e *Engine) Execute(ctx context.Context, opts *ExecuteOptions) (map[string]
 
 	e.logger.Info("generation complete", "provider_count", len(results))
 	return results, nil
+}
+
+// skipProvider returns the result for a provider that is disabled, or that misses tools the user
+// won't continue without. It returns nil for a provider that should run.
+func (e *Engine) skipProvider(name string) *Result {
+	if !e.providerEnabled(name) {
+		return &Result{
+			Provider: name,
+			Warnings: []string{name + " provider is disabled"},
+		}
+	}
+
+	missingTools := e.providerMissingTools(name)
+	if len(missingTools) == 0 {
+		return nil
+	}
+	tools := strings.Join(missingTools, ", ")
+	msg := fmt.Sprintf("%s provider is missing tools: %s. Continue anyway?", name, tools)
+	if e.prompter != nil && e.prompter.Confirm(msg) {
+		return nil
+	}
+	return &Result{
+		Provider: name,
+		Warnings: []string{fmt.Sprintf("%s provider skipped: missing tools %s", name, tools)},
+	}
+}
+
+// runProvider validates, backs up, and generates one provider, and restores the backup when generation fails.
+func (e *Engine) runProvider(ctx context.Context, provider Provider, opts *ExecuteOptions) (*Result, error) {
+	name := provider.Name()
+
+	if err := e.validateProvider(ctx, provider); err != nil {
+		return nil, fmt.Errorf("validation failed for provider %q: %w", name, err)
+	}
+
+	backupPath, err := e.backupIfNeeded(ctx, provider, opts)
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := e.generateProvider(ctx, provider, opts)
+	if err != nil {
+		e.logger.Error("generation failed", "provider", name, "error", err)
+		e.rollback(name, backupPath)
+		return nil, fmt.Errorf("generation failed for provider %q: %w", name, friendlyError(err))
+	}
+
+	result.BackupPath = backupPath
+	result.DryRun = opts.DryRun
+	return result, nil
+}
+
+// backupIfNeeded returns the backup's path, or "" when there is none. A failed backup only logs a warning.
+func (e *Engine) backupIfNeeded(ctx context.Context, provider Provider, opts *ExecuteOptions) (string, error) {
+	if opts.NoBackup || opts.DryRun {
+		return "", nil
+	}
+
+	name := provider.Name()
+	if decider, ok := provider.(BackupDecider); ok {
+		needed, err := decider.NeedsBackup(&GenerateOptions{
+			DryRun:  opts.DryRun,
+			Force:   opts.Force,
+			Replace: opts.Replace,
+			Verbose: opts.Verbose,
+			Config:  e.config.GetProviderConfig(name),
+		})
+		if err != nil {
+			return "", fmt.Errorf("backup check failed for provider %q: %w", name, err)
+		}
+		if !needed {
+			return "", nil
+		}
+	}
+
+	backupPath, err := e.backupProvider(ctx, provider)
+	if err != nil {
+		e.logger.Warn("backup failed", "provider", name, "error", err)
+		return "", nil
+	}
+	if backupPath != "" {
+		e.logger.Info("backup created", "provider", name, "path", backupPath)
+	}
+	return backupPath, nil
+}
+
+func (e *Engine) rollback(name, backupPath string) {
+	if backupPath == "" {
+		return
+	}
+	e.logger.Info("attempting rollback", "provider", name)
+	if err := e.backupManager.Restore(backupPath); err != nil {
+		e.logger.Error("rollback failed", "provider", name, "error", err)
+		return
+	}
+	e.logger.Info("rollback successful", "provider", name)
 }
 
 // ValidateAll validates all providers without generating anything.

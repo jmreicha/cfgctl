@@ -90,12 +90,12 @@ func TestBackupManager_Restore(t *testing.T) {
 
 	// Modify the original file
 	modifiedContent := "modified content"
-	if err := os.WriteFile(testFile, []byte(modifiedContent), 0o600); err != nil {
+	if err = os.WriteFile(testFile, []byte(modifiedContent), 0o600); err != nil {
 		t.Fatalf("failed to modify test file: %v", err)
 	}
 
 	// Restore from backup
-	if err := bm.Restore(backupPath); err != nil {
+	if err = bm.Restore(backupPath); err != nil {
 		t.Fatalf("Restore failed: %v", err)
 	}
 
@@ -229,7 +229,7 @@ func TestBackupManager_Restore_MissingBackupFile(t *testing.T) {
 	}
 
 	// Remove the backup file but keep the metadata .json
-	if err := os.Remove(backupPath); err != nil {
+	if err = os.Remove(backupPath); err != nil {
 		t.Fatalf("failed to remove backup file: %v", err)
 	}
 

@@ -425,7 +425,7 @@ func TestExpandHomeDir(t *testing.T) {
 		{
 			name:     "tilde with path",
 			path:     "~/subdir/file",
-			expected: filepath.Join(home, "subdir/file"),
+			expected: filepath.Join(home, "subdir", "file"),
 			wantErr:  false,
 		},
 		{

@@ -124,7 +124,7 @@ func readToken(path string) (SSOToken, error) {
 	}
 
 	var raw tokenFile
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err = json.Unmarshal(data, &raw); err != nil {
 		return SSOToken{}, fmt.Errorf("parse token file %q: %w", path, err)
 	}
 

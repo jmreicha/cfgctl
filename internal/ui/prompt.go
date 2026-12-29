@@ -23,7 +23,8 @@ func (p Prompter) Confirm(msg string) bool {
 	warnStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	fmt.Fprintf(os.Stderr, "%s %s [y/N]: ", warnStyle.Render("⚠"), msg)
 	reader := bufio.NewReader(os.Stdin)
-	answer, _ := reader.ReadString('\n')
+	// Input that ends without a newline still counts, and no input means no.
+	answer, _ := reader.ReadString('\n') //nolint:errcheck // See above.
 	if p.Spinner != nil {
 		p.Spinner.Start("")
 	}

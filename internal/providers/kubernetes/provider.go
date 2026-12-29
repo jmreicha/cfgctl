@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"k8s.io/client-go/tools/clientcmd"
@@ -85,32 +87,11 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 		"merge_enabled", p.config.MergeEnabled,
 	)
 
-	if !p.config.MergeOnly {
-		regions := strings.Join(p.config.AWS.Regions, ", ")
-		if regions == "" {
-			regions = "auto-detected"
-		}
-		core.UpdateGenerateStatus(opts, fmt.Sprintf("Discovering EKS clusters (regions: %s)...", regions))
-	}
-
-	discovered, discoveryWarnings, err := p.discoverClusters(ctx)
+	discovered, discoveryWarnings, err := p.discoverWithStatus(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
 	result.Warnings = append(result.Warnings, discoveryWarnings...)
-
-	for _, c := range discovered {
-		p.logger.Debug("discovered cluster",
-			"profile", c.Profile,
-			"region", c.Region,
-			"cluster", c.Name,
-			"auth_mode", c.AuthMode,
-		)
-	}
-
-	if len(discovered) > 0 {
-		core.UpdateGenerateStatus(opts, fmt.Sprintf("Found %d clusters, building kubeconfig...", len(discovered)))
-	}
 
 	mergeConfig, mergeFiles, err := p.buildKubeconfig(discovered, opts)
 	if err != nil {
@@ -137,20 +118,8 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 	result.Metadata["discovered_clusters"] = len(discovered)
 	result.Metadata["regions"] = p.config.AWS.Regions
 
-	authModes := map[string]struct{}{}
-	for _, c := range discovered {
-		if c.AuthMode != "" {
-			authModes[c.AuthMode] = struct{}{}
-		} else {
-			authModes["aws-cli"] = struct{}{}
-		}
-	}
-	if len(authModes) > 0 {
-		modes := make([]string, 0, len(authModes))
-		for m := range authModes {
-			modes = append(modes, m)
-		}
-		result.Metadata["auth_mode"] = strings.Join(modes, ", ")
+	if len(discovered) > 0 {
+		result.Metadata["auth_mode"] = strings.Join(authModes(discovered), ", ")
 	}
 
 	if opts != nil && opts.DryRun {
@@ -164,6 +133,49 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 	}
 
 	return result, nil
+}
+
+// discoverWithStatus discovers the clusters, and tells the user what it's looking for and what it found.
+func (p *Provider) discoverWithStatus(ctx context.Context, opts *core.GenerateOptions) (clusters []DiscoveredCluster, warnings []string, err error) {
+	if !p.config.MergeOnly {
+		regions := strings.Join(p.config.AWS.Regions, ", ")
+		if regions == "" {
+			regions = "auto-detected"
+		}
+		core.UpdateGenerateStatus(opts, fmt.Sprintf("Discovering EKS clusters (regions: %s)...", regions))
+	}
+
+	clusters, warnings, err = p.discoverClusters(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for _, c := range clusters {
+		p.logger.Debug("discovered cluster",
+			"profile", c.Profile,
+			"region", c.Region,
+			"cluster", c.Name,
+			"auth_mode", c.AuthMode,
+		)
+	}
+
+	if len(clusters) > 0 {
+		core.UpdateGenerateStatus(opts, fmt.Sprintf("Found %d clusters, building kubeconfig...", len(clusters)))
+	}
+	return clusters, warnings, nil
+}
+
+// authModes returns the distinct ways the clusters authenticate, sorted so the summary reads the same on every run.
+func authModes(clusters []DiscoveredCluster) []string {
+	modes := map[string]struct{}{}
+	for _, c := range clusters {
+		mode := c.AuthMode
+		if mode == "" {
+			mode = "aws-cli"
+		}
+		modes[mode] = struct{}{}
+	}
+	return slices.Sorted(maps.Keys(modes))
 }
 
 func (p *Provider) validateAndPrepare(opts *core.GenerateOptions) error {

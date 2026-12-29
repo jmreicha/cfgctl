@@ -12,6 +12,8 @@ import (
 	"github.com/kevinburke/ssh_config"
 )
 
+const identityAgentKey = "IdentityAgent"
+
 var (
 	// mu protects concurrent config modifications.
 	mu              sync.Mutex
@@ -124,7 +126,7 @@ func AddHost(cfg *ssh_config.Config, hostConfig HostConfig) error {
 
 	if hostConfig.IdentityAgent != "" {
 		newHost.Nodes = append(newHost.Nodes, &ssh_config.KV{
-			Key:   "IdentityAgent",
+			Key:   identityAgentKey,
 			Value: hostConfig.IdentityAgent,
 		})
 	}
@@ -192,7 +194,7 @@ func UpdateHost(cfg *ssh_config.Config, hostConfig HostConfig) error {
 
 	if hostConfig.IdentityAgent != "" {
 		existingHost.Nodes = append(existingHost.Nodes, &ssh_config.KV{
-			Key:   "IdentityAgent",
+			Key:   identityAgentKey,
 			Value: hostConfig.IdentityAgent,
 		})
 	}
@@ -295,15 +297,14 @@ func renderConfig(cfg *ssh_config.Config) string {
 	return buf.String()
 }
 
-func separateConfigSections(cfg *ssh_config.Config) ([]string, []string, []*ssh_config.Host, *ssh_config.Host) {
+func separateConfigSections(cfg *ssh_config.Config) (includes, topLevel []string, hosts []*ssh_config.Host, wildcardHost *ssh_config.Host) {
 	if cfg == nil {
 		return nil, nil, nil, nil
 	}
 
-	includes := make([]string, 0)
-	topLevel := make([]string, 0)
-	hosts := make([]*ssh_config.Host, 0, len(cfg.Hosts))
-	var wildcardHost *ssh_config.Host
+	includes = make([]string, 0)
+	topLevel = make([]string, 0)
+	hosts = make([]*ssh_config.Host, 0, len(cfg.Hosts))
 	seenTopLevel := make(map[string]bool)
 
 	for _, host := range cfg.Hosts {
@@ -335,7 +336,7 @@ func separateConfigSections(cfg *ssh_config.Config) ([]string, []string, []*ssh_
 	return includes, topLevel, hosts, wildcardHost
 }
 
-func extractTopLevelNodes(host *ssh_config.Host, includes *[]string, topLevel *[]string) {
+func extractTopLevelNodes(host *ssh_config.Host, includes, topLevel *[]string) {
 	var pendingComments []string
 
 	for _, node := range host.Nodes {
@@ -399,7 +400,7 @@ func formatNodeWithComments(node ssh_config.Node, indent bool) string {
 	}
 }
 
-func extractGlobalWildcard(host *ssh_config.Host, includes *[]string, topLevel *[]string, seenTopLevel map[string]bool) *ssh_config.Host {
+func extractGlobalWildcard(host *ssh_config.Host, includes, topLevel *[]string, seenTopLevel map[string]bool) *ssh_config.Host {
 	wildcardNodes := make([]ssh_config.Node, 0)
 	var pendingComments []string
 
@@ -450,7 +451,7 @@ func extractGlobalWildcard(host *ssh_config.Host, includes *[]string, topLevel *
 	*topLevel = append(*topLevel, pendingComments...)
 
 	if len(wildcardNodes) > 0 {
-		pattern, _ := ssh_config.NewPattern("*")
+		pattern, _ := ssh_config.NewPattern("*") //nolint:errcheck // "*" always parses.
 		return &ssh_config.Host{
 			Patterns: []*ssh_config.Pattern{pattern},
 			Nodes:    wildcardNodes,
@@ -467,7 +468,7 @@ func isHostSpecificSetting(node ssh_config.Node) bool {
 	}
 
 	hostSpecificKeys := []string{
-		"IdentityAgent",
+		identityAgentKey,
 		"ProxyCommand",
 		"ProxyJump",
 		"LocalForward",

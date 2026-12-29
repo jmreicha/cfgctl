@@ -58,7 +58,7 @@ func TestDiscoverEKSClusters(t *testing.T) {
 		t.Fatalf("readFixture failed: %v", err)
 	}
 	configPath := filepath.Join(tmpDir, "config")
-	if err := writeFixture(configPath, string(configData)); err != nil {
+	if err = writeFixture(configPath, string(configData)); err != nil {
 		t.Fatalf("writeFixture failed: %v", err)
 	}
 
@@ -150,7 +150,7 @@ func TestDiscoverEKSClustersErrors(t *testing.T) {
 		t.Fatalf("readFixture failed: %v", err)
 	}
 	credentialsPath := filepath.Join(tmpDir, "credentials")
-	if err := writeFixture(credentialsPath, string(credentialsData)); err != nil {
+	if err = writeFixture(credentialsPath, string(credentialsData)); err != nil {
 		t.Fatalf("writeFixture failed: %v", err)
 	}
 

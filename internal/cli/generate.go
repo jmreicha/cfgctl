@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
 	"github.com/jmreicha/cfgctl/internal/core"
@@ -19,82 +20,55 @@ func printGenerateResults(results map[string]*core.Result) {
 
 		printMetadataSummary(result.Metadata)
 
-		if len(result.FilesCreated) > 0 {
-			filesLabel := "Files created:"
-			if result.DryRun {
-				filesLabel = "Files to create:"
-			}
-			fmt.Println(labelStyle.Render("  " + filesLabel))
-			for _, file := range result.FilesCreated {
-				fmt.Printf("    - %s\n", pathStyle.Render(file))
-			}
+		filesLabel := "  Files created:"
+		if result.DryRun {
+			filesLabel = "  Files to create:"
 		}
-
-		if len(result.FilesSkipped) > 0 {
-			fmt.Println(labelStyle.Render("  Files skipped:"))
-			for _, file := range result.FilesSkipped {
-				fmt.Printf("    - %s\n", pathStyle.Render(file))
-			}
-		}
+		printList(filesLabel, result.FilesCreated, pathStyle)
+		printList("  Files skipped:", result.FilesSkipped, pathStyle)
 
 		if result.BackupPath != "" {
 			fmt.Printf("%s %s\n", labelStyle.Render("  Backup:"), pathStyle.Render(result.BackupPath))
 		}
 
-		if len(result.Warnings) > 0 {
-			fmt.Println(labelStyle.Render("  Warnings:"))
-			for _, warning := range result.Warnings {
-				fmt.Printf("    - %s\n", warningStyle.Render(warning))
-			}
-		}
+		printList("  Warnings:", result.Warnings, warningStyle)
 	}
 	fmt.Println()
 }
 
-func printMetadataSummary(metadata map[string]interface{}) {
-	if len(metadata) == 0 {
+// printList prints a labeled list, or nothing when it has no items.
+func printList(label string, items []string, style lipgloss.Style) {
+	if len(items) == 0 {
 		return
 	}
+	fmt.Println(labelStyle.Render(label))
+	for _, item := range items {
+		fmt.Printf("    - %s\n", style.Render(item))
+	}
+}
 
-	if clusters, ok := metadata["discovered_clusters"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Clusters discovered:"), clusters)
+func printMetadataSummary(metadata map[string]interface{}) {
+	printMetadataValue(metadata, "discovered_clusters", "Clusters discovered:")
+	if regions, ok := metadata["regions"].([]string); ok {
+		fmt.Printf("  %s %s\n", labelStyle.Render("Regions:"), strings.Join(regions, ", "))
 	}
-	if regions, ok := metadata["regions"]; ok {
-		if rs, ok := regions.([]string); ok {
-			fmt.Printf("  %s %s\n", labelStyle.Render("Regions:"), strings.Join(rs, ", "))
-		}
+	printMetadataValue(metadata, "auth_mode", "Auth:")
+	if files, ok := metadata["merge_files"].([]string); ok && len(files) > 0 {
+		fmt.Printf("  %s %d files\n", labelStyle.Render("Merged:"), len(files))
 	}
-	if authMode, ok := metadata["auth_mode"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Auth:"), authMode)
-	}
-	if mergeFiles, ok := metadata["merge_files"]; ok {
-		if files, ok := mergeFiles.([]string); ok && len(files) > 0 {
-			fmt.Printf("  %s %d files\n", labelStyle.Render("Merged:"), len(files))
-		}
-	}
-	if hostsToAdd, ok := metadata["hosts_to_add"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Hosts to add:"), hostsToAdd)
-	}
-	if hostsToUpdate, ok := metadata["hosts_to_update"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Hosts to update:"), hostsToUpdate)
-	}
-	if hostsAdded, ok := metadata["hosts_added"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Hosts added:"), hostsAdded)
-	}
-	if hostsUpdated, ok := metadata["hosts_updated"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Hosts updated:"), hostsUpdated)
-	}
-	if hostsFromHistory, ok := metadata["hosts_from_history"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Hosts from history:"), hostsFromHistory)
-	}
-	if profiles, ok := metadata["discovered_profiles"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Profiles discovered:"), profiles)
-	}
-	if credProfiles, ok := metadata["credential_profiles"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Credential profiles:"), credProfiles)
-	}
-	if connections, ok := metadata["connections"]; ok {
-		fmt.Printf("  %s %v\n", labelStyle.Render("Connections:"), connections)
+	printMetadataValue(metadata, "hosts_to_add", "Hosts to add:")
+	printMetadataValue(metadata, "hosts_to_update", "Hosts to update:")
+	printMetadataValue(metadata, "hosts_added", "Hosts added:")
+	printMetadataValue(metadata, "hosts_updated", "Hosts updated:")
+	printMetadataValue(metadata, "hosts_from_history", "Hosts from history:")
+	printMetadataValue(metadata, "discovered_profiles", "Profiles discovered:")
+	printMetadataValue(metadata, "credential_profiles", "Credential profiles:")
+	printMetadataValue(metadata, "connections", "Connections:")
+}
+
+func printMetadataValue(metadata map[string]interface{}, key, label string) {
+	if value, ok := metadata[key]; ok {
+		fmt.Printf("  %s %v\n", labelStyle.Render(label), value)
 	}
 }
 

@@ -199,6 +199,7 @@ linters:
         - opinionated
       disabled-checks:
         - hugeParam
+        - sloppyReassign # Asks for the shadowed err that govet reports.
         - whyNoLint
 
     goconst:

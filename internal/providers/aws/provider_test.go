@@ -239,7 +239,7 @@ func TestProviderCleanNonexistentFile(t *testing.T) {
 }
 
 func TestProviderCleanNilConfig(t *testing.T) {
-	provider := &Provider{config: nil}
+	provider := &Provider{}
 	if err := provider.Clean(context.Background()); err != nil {
 		t.Fatalf("expected nil for nil config (no-op), got: %v", err)
 	}
@@ -367,7 +367,7 @@ func TestCheckExistingOutput(t *testing.T) {
 
 func TestApplyGenerateOptions(t *testing.T) {
 	t.Run("nil config on provider", func(t *testing.T) {
-		p := &Provider{config: nil}
+		p := &Provider{}
 		if err := p.applyGenerateOptions(nil); err == nil {
 			t.Fatal("expected error for nil config")
 		}
@@ -535,7 +535,7 @@ func TestWriteCredentialsFile(t *testing.T) {
 }
 
 func TestProviderValidateNilConfig(t *testing.T) {
-	provider := &Provider{config: nil}
+	provider := &Provider{}
 	if err := provider.Validate(context.Background()); err == nil {
 		t.Fatal("expected error for nil config")
 	}

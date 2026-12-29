@@ -267,7 +267,7 @@ func TestProvider_GenerateCreatesDirectory(t *testing.T) {
 		t.Errorf("expected 1 file created, got %d", len(result.FilesCreated))
 	}
 
-	if _, err := os.Stat(nestedPath); err != nil {
+	if _, err = os.Stat(nestedPath); err != nil {
 		t.Errorf("config file not created: %v", err)
 	}
 

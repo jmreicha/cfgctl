@@ -148,7 +148,7 @@ func TestFetchAWSVaultCredentials(t *testing.T) {
 
 	// Write a shell script that outputs the JSON regardless of arguments.
 	scriptContent := "#!/bin/sh\necho '" + string(jsonBytes) + "'\n"
-	if err := os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
+	if err = os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
 		t.Fatalf("write mock script: %v", err)
 	}
 
@@ -208,7 +208,7 @@ func TestPrefetchAWSVaultCredentials(t *testing.T) {
 	}
 
 	scriptContent := "#!/bin/sh\necho '" + string(jsonBytes) + "'\n"
-	if err := os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
+	if err = os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
 		t.Fatalf("write mock script: %v", err)
 	}
 
@@ -262,7 +262,7 @@ func TestDiscoverEKSClustersWithAWSVault(t *testing.T) {
 		t.Fatalf("readFixture failed: %v", err)
 	}
 	configPath := filepath.Join(tmpDir, "config")
-	if err := writeFixture(configPath, string(configData)); err != nil {
+	if err = writeFixture(configPath, string(configData)); err != nil {
 		t.Fatalf("writeFixture failed: %v", err)
 	}
 
@@ -280,7 +280,7 @@ func TestDiscoverEKSClustersWithAWSVault(t *testing.T) {
 		t.Fatalf("marshal failed: %v", err)
 	}
 	scriptContent := "#!/bin/sh\necho '" + string(jsonBytes) + "'\n"
-	if err := os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
+	if err = os.WriteFile(mockScript, []byte(scriptContent), 0o755); err != nil {
 		t.Fatalf("write mock script: %v", err)
 	}
 

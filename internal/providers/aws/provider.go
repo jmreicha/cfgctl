@@ -71,19 +71,9 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 
 	core.UpdateGenerateStatus(opts, "Discovering AWS SSO profiles...")
 
-	profiles, err := p.discover(ctx, p.config)
+	profiles, err := p.discoverWithLogin(ctx, opts)
 	if err != nil {
-		if !errors.Is(err, errSSOLoginRequired) {
-			return nil, err
-		}
-		core.UpdateGenerateStatus(opts, "SSO login required, authenticating...")
-		if loginErr := runSSOLogin(ctx, p.config); loginErr != nil {
-			return nil, fmt.Errorf("auto sso login: %w", loginErr)
-		}
-		profiles, err = p.discover(ctx, p.config)
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 
 	core.UpdateGenerateStatus(opts, fmt.Sprintf("Found %d profiles, writing config...", len(profiles)))
@@ -125,6 +115,20 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 	return result, nil
 }
 
+// discoverWithLogin discovers the profiles, and logs in to SSO first when the session has expired.
+func (p *Provider) discoverWithLogin(ctx context.Context, opts *core.GenerateOptions) ([]DiscoveredProfile, error) {
+	profiles, err := p.discover(ctx, p.config)
+	if !errors.Is(err, errSSOLoginRequired) {
+		return profiles, err
+	}
+
+	core.UpdateGenerateStatus(opts, "SSO login required, authenticating...")
+	if err := runSSOLogin(ctx, p.config); err != nil {
+		return nil, fmt.Errorf("auto sso login: %w", err)
+	}
+	return p.discover(ctx, p.config)
+}
+
 func (p *Provider) applyGenerateOptions(opts *core.GenerateOptions) error {
 	if p.config == nil {
 		return errProviderConfigNil
@@ -141,7 +145,7 @@ func (p *Provider) applyGenerateOptions(opts *core.GenerateOptions) error {
 	return p.config.Validate()
 }
 
-func buildConfigContent(cfg *Config, outputPath string, profiles []DiscoveredProfile, result *core.Result, opts *core.GenerateOptions) (string, []string, error) {
+func buildConfigContent(cfg *Config, outputPath string, profiles []DiscoveredProfile, result *core.Result, opts *core.GenerateOptions) (content string, names []string, err error) {
 	configContent, generatedNames, warnings, err := BuildGeneratedConfigContent(cfg, profiles)
 	if err != nil {
 		return "", nil, err
@@ -160,7 +164,7 @@ func buildConfigContent(cfg *Config, outputPath string, profiles []DiscoveredPro
 	return finalContent, generatedNames, nil
 }
 
-func buildCredentialsContent(cfg *Config, profiles []DiscoveredProfile, result *core.Result) (bool, string, string, error) {
+func buildCredentialsContent(cfg *Config, profiles []DiscoveredProfile, result *core.Result) (enabled bool, path, content string, err error) {
 	credentialsEnabled := cfg.GenerateCredentials && cfg.UseCredentialProcess
 	credentialsPath := cfg.CredentialsPath
 	credentialsContent := ""

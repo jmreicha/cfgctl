@@ -128,7 +128,7 @@ func extractConnectionName(block string) string {
 //   - its AWS profile's account portion (before the first "/") normalises to
 //     the same value as a generated block's profile account — meaning the
 //     same account is now covered by cfgctl.
-func mergeBlocks(existing []spcBlock, generated []spcBlock) []spcBlock {
+func mergeBlocks(existing, generated []spcBlock) []spcBlock {
 	// Index generated blocks by connection name and by sanitized account name.
 	generatedNames := make(map[string]bool, len(generated))
 	generatedAccounts := make(map[string]bool, len(generated))

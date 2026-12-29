@@ -78,7 +78,7 @@ func resolveRegions(profile string, defaultRegions []string, profileRegions map[
 //  2. Otherwise the first profile encountered for that account.
 //
 // The returned slice preserves the order of first occurrence per account.
-func dedupeByAccount(profiles []string, preferredRoles []string) []string {
+func dedupeByAccount(profiles, preferredRoles []string) []string {
 	type accountEntry struct {
 		profiles []string // all profiles for this account, in encounter order
 	}
@@ -109,7 +109,7 @@ func dedupeByAccount(profiles []string, preferredRoles []string) []string {
 // selectProfile returns the best profile from a group that all share the same
 // account. It prefers profiles whose role matches an entry in preferredRoles
 // (checked in order), falling back to the first profile in the group.
-func selectProfile(profiles []string, preferredRoles []string) string {
+func selectProfile(profiles, preferredRoles []string) string {
 	for _, role := range preferredRoles {
 		for _, p := range profiles {
 			if idx := strings.Index(p, "/"); idx >= 0 {

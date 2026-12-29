@@ -18,12 +18,12 @@ func TestMergeKubeconfigs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readFixture failed: %v", err)
 	}
-	if err := writeFixture(outputPath, string(existingData)); err != nil {
+	if err = writeFixture(outputPath, string(existingData)); err != nil {
 		t.Fatalf("writeFixture failed: %v", err)
 	}
 
 	mergeDir := filepath.Join(dir, "merge")
-	if err := ensureDir(mergeDir); err != nil {
+	if err = ensureDir(mergeDir); err != nil {
 		t.Fatalf("ensureDir failed: %v", err)
 	}
 
@@ -32,7 +32,7 @@ func TestMergeKubeconfigs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readFixture failed: %v", err)
 	}
-	if err := writeFixture(mergeConfigPath, string(extraData)); err != nil {
+	if err = writeFixture(mergeConfigPath, string(extraData)); err != nil {
 		t.Fatalf("writeFixture failed: %v", err)
 	}
 

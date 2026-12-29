@@ -319,9 +319,7 @@ func TestProvider_Clean(t *testing.T) {
 	})
 
 	t.Run("nil config", func(t *testing.T) {
-		provider := &Provider{
-			config: nil,
-		}
+		provider := &Provider{}
 
 		ctx := context.Background()
 		err := provider.Clean(ctx)
@@ -1002,12 +1000,12 @@ func TestProvider_buildKubeconfigManualConfigs(t *testing.T) {
 		t.Errorf("manual cluster.Server = %q", cluster.Server)
 	}
 
-	context := result.Contexts["manual-cluster"]
-	if context == nil {
+	kubeContext := result.Contexts["manual-cluster"]
+	if kubeContext == nil {
 		t.Fatal("expected manual context to be in config")
 	}
-	if context.Namespace != "manual" {
-		t.Errorf("manual context.Namespace = %q", context.Namespace)
+	if kubeContext.Namespace != "manual" {
+		t.Errorf("manual context.Namespace = %q", kubeContext.Namespace)
 	}
 }
 
@@ -1056,12 +1054,12 @@ func TestProvider_buildKubeconfigManualOverridesDiscovered(t *testing.T) {
 		t.Errorf("cluster.Server = %q", cluster.Server)
 	}
 
-	context := result.Contexts["prod-test-cluster"]
-	if context == nil {
+	kubeContext := result.Contexts["prod-test-cluster"]
+	if kubeContext == nil {
 		t.Fatal("expected context to be in config")
 	}
-	if context.Namespace != "manual" {
-		t.Errorf("context.Namespace = %q", context.Namespace)
+	if kubeContext.Namespace != "manual" {
+		t.Errorf("context.Namespace = %q", kubeContext.Namespace)
 	}
 }
 
