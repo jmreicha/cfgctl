@@ -65,10 +65,15 @@ func (b *BaseProvider) Backup(_ context.Context) (string, error) {
 	return BackupFile(b.config.GetConfigPath())
 }
 
-// Restore is not yet implemented. Providers that need restore logic should
-// override this method.
-func (b *BaseProvider) Restore(_ context.Context, _ string) error {
-	return fmt.Errorf("restore not yet implemented for %q provider", b.name)
+// Restore copies a backup made by Backup over the config file.
+func (b *BaseProvider) Restore(_ context.Context, backupPath string) error {
+	if b == nil || b.config == nil {
+		return errors.New("provider config is nil")
+	}
+	if err := copyFile(backupPath, b.config.GetConfigPath()); err != nil {
+		return fmt.Errorf("restore %q provider from %q: %w", b.name, backupPath, err)
+	}
+	return nil
 }
 
 // NeedsBackup returns true when a backup is warranted: provider is enabled,

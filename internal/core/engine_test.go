@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -1068,5 +1070,46 @@ func TestEngineCheck_MixedCheckerAndNonChecker(t *testing.T) {
 	}
 	if results[0].Provider != "checker" {
 		t.Errorf("expected checker result, got %q", results[0].Provider)
+	}
+}
+
+// overwritingProvider replaces its config file, then fails, like a provider that breaks halfway.
+type overwritingProvider struct {
+	*BaseProvider
+}
+
+func (p *overwritingProvider) Name() string { return "test" }
+
+func (p *overwritingProvider) Generate(_ context.Context, _ *GenerateOptions) (*Result, error) {
+	if err := os.WriteFile(p.config.GetConfigPath(), []byte("half-written"), 0o600); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("boom")
+}
+
+func TestEngineExecute_RestoresConfigWhenGenerationFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	provider := &overwritingProvider{BaseProvider: NewBaseProvider("test", &managedConfigStub{enabled: true, configPath: path})}
+	registry := NewRegistry()
+	if err := registry.Register(provider); err != nil {
+		t.Fatal(err)
+	}
+	engine := NewEngine(registry, NewBackupManager(t.TempDir()), NewConfig(), newTestLogger())
+
+	_, err := engine.Execute(context.Background(), &ExecuteOptions{Force: true})
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("expected the generation error, got %v", err)
+	}
+
+	got, err := os.ReadFile(path) // #nosec G304 -- path is from t.TempDir.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "original" {
+		t.Errorf("config after a failed generation = %q, want %q", got, "original")
 	}
 }

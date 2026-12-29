@@ -167,7 +167,7 @@ func (e *Engine) runProvider(ctx context.Context, provider Provider, opts *Execu
 	result, err := e.generateProvider(ctx, provider, opts)
 	if err != nil {
 		e.logger.Error("generation failed", "provider", name, "error", err)
-		e.rollback(name, backupPath)
+		e.rollback(ctx, provider, backupPath)
 		return nil, fmt.Errorf("generation failed for provider %q: %w", name, friendlyError(err))
 	}
 
@@ -210,12 +210,13 @@ func (e *Engine) backupIfNeeded(ctx context.Context, provider Provider, opts *Ex
 	return backupPath, nil
 }
 
-func (e *Engine) rollback(name, backupPath string) {
+func (e *Engine) rollback(ctx context.Context, provider Provider, backupPath string) {
 	if backupPath == "" {
 		return
 	}
+	name := provider.Name()
 	e.logger.Info("attempting rollback", "provider", name)
-	if err := e.backupManager.Restore(backupPath); err != nil {
+	if err := provider.Restore(ctx, backupPath); err != nil {
 		e.logger.Error("rollback failed", "provider", name, "error", err)
 		return
 	}

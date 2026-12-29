@@ -274,10 +274,23 @@ func TestBaseProvider_Backup_ExistingFile(t *testing.T) {
 	}
 }
 
-func TestBaseProvider_Restore_ReturnsError(t *testing.T) {
-	b := newTestBase(true, "")
-	if err := b.Restore(context.Background(), "/some/path"); err == nil {
-		t.Error("expected not-implemented error")
+func TestBaseProvider_Restore_MissingBackupKeepsConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte("current"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b := newTestBase(true, path)
+	if err := b.Restore(context.Background(), path+".missing.bak"); err == nil {
+		t.Error("expected an error for a missing backup")
+	}
+
+	got, err := os.ReadFile(path) // #nosec G304 -- path is from t.TempDir.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "current" {
+		t.Errorf("config = %q, want it unchanged", got)
 	}
 }
 
