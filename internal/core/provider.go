@@ -80,6 +80,10 @@ type GenerateOptions struct {
 	// --kube-merge-only are unaffected.
 	Replace bool
 
+	// NoBackup indicates whether to overwrite files without backing them up.
+	// The engine backs up the main config file. A provider that writes other files backs those up itself.
+	NoBackup bool
+
 	// Verbose indicates whether to output detailed progress information.
 	Verbose bool
 

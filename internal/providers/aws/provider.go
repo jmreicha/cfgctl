@@ -93,12 +93,13 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 		return result, nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0o700); err != nil {
-		return nil, fmt.Errorf("failed to create config directory: %w", err)
-	}
-
 	credentialsWriteAllowed := allowCredentialsWrite(credentialsEnabled, credentialsPath, opts, result)
-	if err := writeConfigFile(outputPath, finalContent); err != nil {
+	// Back up before writing anything, so a failed backup leaves both files as they were.
+	credentialsBackup, err := backupCredentials(credentialsWriteAllowed, credentialsPath, opts, result)
+	if err != nil {
+		return nil, err
+	}
+	if err = writeConfigFile(outputPath, finalContent); err != nil {
 		return nil, err
 	}
 
@@ -106,7 +107,7 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 	result.Metadata["discovered_profiles"] = len(profiles)
 
 	if credentialsEnabled && credentialsWriteAllowed {
-		if err := writeCredentialsFile(credentialsPath, credentialsContent); err != nil {
+		if err = replaceCredentials(credentialsPath, credentialsContent, credentialsBackup); err != nil {
 			return nil, err
 		}
 		result.FilesCreated = append(result.FilesCreated, credentialsPath)
@@ -208,10 +209,36 @@ func allowCredentialsWrite(credentialsEnabled bool, credentialsPath string, opts
 }
 
 func writeConfigFile(outputPath, content string) error {
+	if err := os.MkdirAll(filepath.Dir(outputPath), 0o700); err != nil {
+		return fmt.Errorf("failed to create config directory: %w", err)
+	}
 	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 	return nil
+}
+
+func backupCredentials(writeAllowed bool, credentialsPath string, opts *core.GenerateOptions, result *core.Result) (string, error) {
+	if !writeAllowed || (opts != nil && opts.NoBackup) {
+		return "", nil
+	}
+	backupPath, err := core.BackupFile(credentialsPath)
+	if err != nil {
+		return "", err
+	}
+	if backupPath != "" {
+		result.Metadata["credentials_backup"] = backupPath
+	}
+	return backupPath, nil
+}
+
+// replaceCredentials writes the credentials file, and puts the backup back when that fails.
+func replaceCredentials(credentialsPath, content, backupPath string) error {
+	err := writeCredentialsFile(credentialsPath, content)
+	if err != nil && backupPath != "" {
+		return errors.Join(err, core.RestoreFile(backupPath, credentialsPath))
+	}
+	return err
 }
 
 func writeCredentialsFile(credentialsPath, content string) error {

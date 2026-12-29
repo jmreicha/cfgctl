@@ -350,12 +350,13 @@ func (e *Engine) generateProvider(ctx context.Context, provider Provider, opts *
 	providerCfg := e.config.GetProviderConfig(provider.Name())
 
 	genOpts := &GenerateOptions{
-		DryRun:  opts.DryRun,
-		Force:   opts.Force,
-		Replace: opts.Replace,
-		Verbose: opts.Verbose,
-		Config:  providerCfg,
-		Status:  e.status,
+		DryRun:   opts.DryRun,
+		Force:    opts.Force,
+		Replace:  opts.Replace,
+		NoBackup: opts.NoBackup,
+		Verbose:  opts.Verbose,
+		Config:   providerCfg,
+		Status:   e.status,
 	}
 
 	result, err := provider.Generate(ctx, genOpts)

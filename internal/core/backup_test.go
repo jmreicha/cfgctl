@@ -407,3 +407,34 @@ func TestBackupFile_CreatesCopy(t *testing.T) {
 		t.Fatalf("backup content = %q", string(data))
 	}
 }
+
+func TestBackupFile_SameSecondKeepsBoth(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	seen := make(map[string]string)
+	for _, content := range []string{"one", "two", "three"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		backup, err := BackupFile(path)
+		if err != nil {
+			t.Fatalf("BackupFile failed: %v", err)
+		}
+		if !strings.HasSuffix(backup, ".bak") {
+			t.Errorf("backup = %q, want a .bak file", backup)
+		}
+		seen[backup] = content
+	}
+
+	if len(seen) != 3 {
+		t.Fatalf("got backups %v, want 3 different files", seen)
+	}
+	for backup, want := range seen {
+		got, err := os.ReadFile(backup) // #nosec G304 -- backup is in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(backup), got, want)
+		}
+	}
+}
