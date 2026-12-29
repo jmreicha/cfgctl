@@ -26,7 +26,7 @@ func TestGrantedCheck_Disabled(t *testing.T) {
 func TestGrantedCheck_ConfigExists(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config")
-	if err := os.WriteFile(configPath, []byte("DefaultBrowser = STDOUT\n"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("DefaultBrowser = STDOUT\n"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 

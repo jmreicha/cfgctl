@@ -4,9 +4,10 @@ import (
 	"context"
 	"testing"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 func TestKubernetesCheck_Disabled(t *testing.T) {

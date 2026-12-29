@@ -43,7 +43,7 @@ func TestEnsureSSOSessionBlockAppendsToExisting(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config")
 
 	existing := "[profile existing]\nregion = us-west-2\n"
-	if err := os.WriteFile(cfgPath, []byte(existing), 0600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(existing), 0o600); err != nil {
 		t.Fatalf("write existing config: %v", err)
 	}
 
@@ -75,7 +75,7 @@ func TestEnsureSSOSessionBlockSkipsIfPresent(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config")
 
 	existing := "[sso-session cfgctl]\nsso_start_url = " + testStartURL + "\nsso_region = " + testRegion + "\n"
-	if err := os.WriteFile(cfgPath, []byte(existing), 0600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(existing), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 

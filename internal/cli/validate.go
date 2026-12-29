@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 func newValidateCmd() *cobra.Command {

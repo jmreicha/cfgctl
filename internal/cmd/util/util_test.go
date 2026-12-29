@@ -1,6 +1,7 @@
 package util_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestBackupConfig_File(t *testing.T) {
 		t.Fatalf("failed to read backup: %v", err)
 	}
 
-	if string(backupData) != string(content) {
+	if !bytes.Equal(backupData, content) {
 		t.Fatalf("backup content mismatch: %s", string(backupData))
 	}
 }

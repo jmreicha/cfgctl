@@ -22,8 +22,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/eks"
 	"github.com/aws/aws-sdk-go-v2/service/eks/types"
 	"github.com/aws/smithy-go"
-	awsprovider "github.com/jmreicha/cfgctl/internal/providers/aws"
 	"golang.org/x/sync/errgroup"
+
+	awsprovider "github.com/jmreicha/cfgctl/internal/providers/aws"
 )
 
 const authModeAWSVault = "aws-vault"

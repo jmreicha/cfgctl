@@ -220,7 +220,7 @@ func TestProvider_GenerateIntegration(t *testing.T) {
 		t.Fatalf("config file not found: %v", err)
 	}
 
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("file permissions = %o, want 0600", info.Mode().Perm())
 	}
 
@@ -277,7 +277,7 @@ func TestProvider_GenerateCreatesDirectory(t *testing.T) {
 		t.Fatalf("directory not created: %v", err)
 	}
 
-	if info.Mode().Perm() != 0700 {
+	if info.Mode().Perm() != 0o700 {
 		t.Errorf("directory permissions = %o, want 0700", info.Mode().Perm())
 	}
 }
@@ -288,7 +288,7 @@ func TestProvider_GenerateWithExistingConfig(t *testing.T) {
 
 	existingContent := `DefaultBrowser = "CHROME"
 `
-	if err := os.WriteFile(configPath, []byte(existingContent), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(existingContent), 0o600); err != nil {
 		t.Fatalf("failed to create existing config: %v", err)
 	}
 
@@ -564,7 +564,7 @@ func TestProviderNeedsBackup(t *testing.T) {
 		t.Fatal("expected NeedsBackup to be false for dry-run")
 	}
 
-	if err := os.WriteFile(configPath, []byte("data"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("data"), 0o600); err != nil {
 		t.Fatalf("failed to write config: %v", err)
 	}
 
@@ -775,7 +775,7 @@ func TestProvider_GenerateWriteFileError(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	if err := os.WriteFile(configPath, []byte("test"), 0000); err != nil {
+	if err := os.WriteFile(configPath, []byte("test"), 0o000); err != nil {
 		t.Fatalf("failed to create read-only file: %v", err)
 	}
 

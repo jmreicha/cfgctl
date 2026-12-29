@@ -133,7 +133,7 @@ func TestProviderBackupNoFile(t *testing.T) {
 func TestProviderBackupCreatesBackup(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	if err := os.WriteFile(cfgPath, []byte("[default]\nregion = us-east-1\n"), 0600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("[default]\nregion = us-east-1\n"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 
@@ -168,7 +168,7 @@ func TestProviderNeedsBackup(t *testing.T) {
 		t.Fatal("expected NeedsBackup to be false for dry-run")
 	}
 
-	if err := os.WriteFile(configPath, []byte("data"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("data"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 
@@ -214,7 +214,7 @@ func TestProviderCleanEmptyPath(t *testing.T) {
 func TestProviderCleanRemovesFile(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	if err := os.WriteFile(cfgPath, []byte("[default]\n"), 0600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("[default]\n"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 
@@ -300,7 +300,7 @@ func TestApplyDryRunMetadataWithCredentials(t *testing.T) {
 func TestCheckExistingOutput(t *testing.T) {
 	dir := t.TempDir()
 	existingFile := filepath.Join(dir, "config")
-	if err := os.WriteFile(existingFile, []byte("data"), 0600); err != nil {
+	if err := os.WriteFile(existingFile, []byte("data"), 0o600); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
 	nonexistentFile := filepath.Join(dir, "nonexistent")
@@ -420,7 +420,7 @@ func TestApplyGenerateOptions(t *testing.T) {
 func TestAllowCredentialsWrite(t *testing.T) {
 	dir := t.TempDir()
 	existingFile := filepath.Join(dir, "credentials")
-	if err := os.WriteFile(existingFile, []byte("data"), 0600); err != nil {
+	if err := os.WriteFile(existingFile, []byte("data"), 0o600); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
 	nonexistentFile := filepath.Join(dir, "nonexistent")
@@ -588,7 +588,7 @@ func TestProviderGenerateReplaceDropsManualProfiles(t *testing.T) {
 			cfg.Prune = true
 
 			existing := "[profile manual-profile]\nregion = us-west-2\n"
-			if err := os.WriteFile(cfg.ConfigPath, []byte(existing), 0600); err != nil {
+			if err := os.WriteFile(cfg.ConfigPath, []byte(existing), 0o600); err != nil {
 				t.Fatalf("write existing config: %v", err)
 			}
 

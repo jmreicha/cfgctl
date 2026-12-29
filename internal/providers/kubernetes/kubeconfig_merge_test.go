@@ -316,7 +316,7 @@ func TestResolveMergeFilesEmptySourceDir(t *testing.T) {
 func TestResolveMergeFilesNotADirectory(t *testing.T) {
 	tmpDir := t.TempDir()
 	filePath := filepath.Join(tmpDir, "not-a-dir")
-	if err := os.WriteFile(filePath, []byte("test"), 0600); err != nil {
+	if err := os.WriteFile(filePath, []byte("test"), 0o600); err != nil {
 		t.Fatalf("failed to create file: %v", err)
 	}
 

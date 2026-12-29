@@ -247,7 +247,7 @@ func WriteConfig(cfg *ssh_config.Config, path string) error {
 	content := renderConfig(cfg)
 
 	// Write with SSH-required permissions (0600)
-	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("failed to write config: %w", err)
 	}
 
@@ -381,7 +381,7 @@ func isIncludeNode(node ssh_config.Node) bool {
 	case *ssh_config.Empty:
 		return false
 	case *ssh_config.KV:
-		return strings.ToLower(n.Key) == "include"
+		return strings.EqualFold(n.Key, "include")
 	default:
 		return false
 	}
@@ -477,7 +477,7 @@ func isHostSpecificSetting(node ssh_config.Node) bool {
 
 	key := strings.ToLower(kv.Key)
 	for _, specificKey := range hostSpecificKeys {
-		if key == strings.ToLower(specificKey) {
+		if strings.EqualFold(key, specificKey) {
 			return true
 		}
 	}

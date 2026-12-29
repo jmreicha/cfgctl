@@ -8,14 +8,15 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
 	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/jmreicha/cfgctl/internal/providers/aws"
 	"github.com/jmreicha/cfgctl/internal/providers/granted"
 	"github.com/jmreicha/cfgctl/internal/providers/kubernetes"
 	"github.com/jmreicha/cfgctl/internal/providers/ssh"
 	"github.com/jmreicha/cfgctl/internal/providers/steampipe"
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 var (

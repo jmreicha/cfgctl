@@ -9,10 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 const checkConcurrency = 5

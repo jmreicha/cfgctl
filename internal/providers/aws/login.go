@@ -60,7 +60,7 @@ func ensureSSOSessionBlock(cfg *Config) error {
 	block.WriteString("sso_registration_scopes = " + cfg.SSO.RegistrationScopes + "\n")
 
 	// #nosec G304 -- path is derived from config and trusted
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("open config %q for append: %w", path, err)
 	}

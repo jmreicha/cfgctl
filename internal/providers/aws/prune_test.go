@@ -26,7 +26,7 @@ sso_role_name = ReadOnly
 sso_auto_populated = true
 `
 
-	if err := os.WriteFile(configPath, []byte(initial), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(initial), 0o600); err != nil {
 		t.Fatalf("write existing config: %v", err)
 	}
 
@@ -77,7 +77,7 @@ sso_account_id = 111111111111
 sso_role_name = Admin
 `
 
-	if err := os.WriteFile(configPath, []byte(initial), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(initial), 0o600); err != nil {
 		t.Fatalf("write existing config: %v", err)
 	}
 

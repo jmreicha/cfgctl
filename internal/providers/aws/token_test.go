@@ -17,21 +17,21 @@ func TestLoadNewestToken(t *testing.T) {
 	base := t.TempDir()
 	awsCache := filepath.Join(base, "aws")
 	grantedCache := filepath.Join(base, "granted")
-	if err := os.MkdirAll(awsCache, 0700); err != nil {
+	if err := os.MkdirAll(awsCache, 0o700); err != nil {
 		t.Fatalf("mkdir aws cache: %v", err)
 	}
-	if err := os.MkdirAll(grantedCache, 0700); err != nil {
+	if err := os.MkdirAll(grantedCache, 0o700); err != nil {
 		t.Fatalf("mkdir granted cache: %v", err)
 	}
 
 	startURL := "https://example.awsapps.com/start"
 	awsToken := `{"accessToken":"old","expiresAt":"2026-01-01T13:00:00Z","issuedAt":"2026-01-01T10:00:00Z","region":"` + tokenTestRegion + `","startUrl":"` + startURL + `"}`
-	if err := os.WriteFile(filepath.Join(awsCache, "token.json"), []byte(awsToken), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(awsCache, "token.json"), []byte(awsToken), 0o600); err != nil {
 		t.Fatalf("write aws token: %v", err)
 	}
 
 	grantedToken := `{"accessToken":"new","expiresAt":"2026-01-01T14:00:00Z","issuedAt":"2026-01-01T11:00:00Z","region":"` + tokenTestRegion + `","startUrl":"` + startURL + `"}`
-	if err := os.WriteFile(filepath.Join(grantedCache, "token.json"), []byte(grantedToken), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(grantedCache, "token.json"), []byte(grantedToken), 0o600); err != nil {
 		t.Fatalf("write granted token: %v", err)
 	}
 
@@ -51,7 +51,7 @@ func TestLoadNewestTokenExpired(t *testing.T) {
 	cache := t.TempDir()
 	startURL := "https://example.awsapps.com/start"
 	token := `{"accessToken":"expired","expiresAt":"2026-01-01T11:00:00Z","issuedAt":"2026-01-01T10:00:00Z","region":"` + tokenTestRegion + `","startUrl":"` + startURL + `"}`
-	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte(token), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte(token), 0o600); err != nil {
 		t.Fatalf("write token: %v", err)
 	}
 
@@ -70,7 +70,7 @@ func TestLoadNewestTokenEmptyPaths(t *testing.T) {
 
 func TestLoadNewestTokenInvalidTokenFile(t *testing.T) {
 	cache := t.TempDir()
-	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte("not-json"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte("not-json"), 0o600); err != nil {
 		t.Fatalf("write token: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestLoadNewestTokenMissingIssuedAt(t *testing.T) {
 
 	cache := t.TempDir()
 	token := `{"accessToken":"valid","expiresAt":"2026-01-01T14:00:00Z","region":"` + tokenTestRegion + `","startUrl":"https://example.awsapps.com/start"}`
-	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte(token), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "token.json"), []byte(token), 0o600); err != nil {
 		t.Fatalf("write token: %v", err)
 	}
 
@@ -107,10 +107,10 @@ func TestLoadMatchingTokenFiltersSession(t *testing.T) {
 	cache := t.TempDir()
 	other := `{"accessToken":"other","expiresAt":"2026-01-01T15:00:00Z","issuedAt":"2026-01-01T10:00:00Z","region":"eu-west-1","startUrl":"https://other.awsapps.com/start"}`
 	matching := `{"accessToken":"match","expiresAt":"2026-01-01T14:00:00Z","issuedAt":"2026-01-01T10:00:00Z","region":"` + tokenTestRegion + `","startUrl":"https://example.awsapps.com/start"}`
-	if err := os.WriteFile(filepath.Join(cache, "other.json"), []byte(other), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "other.json"), []byte(other), 0o600); err != nil {
 		t.Fatalf("write other token: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(cache, "match.json"), []byte(matching), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(cache, "match.json"), []byte(matching), 0o600); err != nil {
 		t.Fatalf("write matching token: %v", err)
 	}
 

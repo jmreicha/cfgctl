@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/kevinburke/ssh_config"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 // ProviderName is the unique identifier for the SSH provider.
@@ -181,7 +182,7 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 	}
 
 	// Ensure config directory exists
-	if err := os.MkdirAll(p.config.ConfigPath, 0700); err != nil {
+	if err := os.MkdirAll(p.config.ConfigPath, 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create config directory: %w", err)
 	}
 
