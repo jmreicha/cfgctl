@@ -53,7 +53,7 @@ linters:
     - errname # Error naming conventions
     - gochecknoinits # No init functions
     - godot # Comment punctuation
-    - gomodguard # Manage go.mod directives
+    - gomodguard_v2 # Manage go.mod directives
     - nakedret # Naked returns in long functions
     - predeclared # Shadowing predeclared identifiers
     - unparam # Unused function parameters
@@ -147,14 +147,13 @@ linters:
       check-type-assertions: true
       check-blank: true
 
-    gomodguard:
+    gomodguard_v2:
       blocked:
-        modules:
-          - github.com/pkg/errors:
-              recommendations:
-                - errors
-                - fmt
-              reason: "Use standard library errors package"
+        - module: github.com/pkg/errors
+          recommendations:
+            - errors
+            - fmt
+          reason: "Use standard library errors package"
 
     govet:
       enable:
