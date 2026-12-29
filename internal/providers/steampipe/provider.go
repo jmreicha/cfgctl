@@ -201,25 +201,22 @@ func parseAWSProfiles(path string) (profiles []string, warning string, err error
 // scanAutoPopulatedProfiles returns the names of the profiles that set `sso_auto_populated = true`.
 func scanAutoPopulatedProfiles(r io.Reader) ([]string, error) {
 	var profiles []string
-	// The profile being read, or "" outside a profile section and once it's been added.
-	current := ""
+	var current string
+	// False outside a profile section, and once the current profile has been added.
+	pending := false
 
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			name, ok := strings.CutPrefix(line[1:len(line)-1], "profile ")
-			if !ok {
-				name = ""
-			}
-			current = name
+			current, pending = strings.CutPrefix(line[1:len(line)-1], "profile ")
 			continue
 		}
 
-		if k, v, ok := splitKV(line); ok && current != "" && k == "sso_auto_populated" && v == "true" {
+		if k, v, ok := splitKV(line); ok && pending && k == "sso_auto_populated" && v == "true" {
 			profiles = append(profiles, current)
-			current = ""
+			pending = false
 		}
 	}
 	return profiles, scanner.Err()
