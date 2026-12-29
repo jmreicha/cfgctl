@@ -3,12 +3,6 @@ version: "2"
 run:
   timeout: 5m
   concurrency: 4
-  skip-dirs:
-    - vendor
-    - third_party
-  skip-files:
-    - ".*\\.pb\\.go$"
-    - ".*\\.gen\\.go$"
 
 linters:
   default: none
@@ -59,7 +53,7 @@ linters:
     - errname # Error naming conventions
     - gochecknoinits # No init functions
     - godot # Comment punctuation
-    - gomodguard # Manage go.mod directives
+    - gomodguard_v2 # Manage go.mod directives
     - nakedret # Naked returns in long functions
     - predeclared # Shadowing predeclared identifiers
     - unparam # Unused function parameters
@@ -83,6 +77,10 @@ linters:
     - sqlclosecheck # Check sql resource closing
 
   exclusions:
+    paths:
+      - third_party
+      - ".*\\.pb\\.go$"
+      - ".*\\.gen\\.go$"
     rules:
       - path: ".*_test\\.go$"
         linters:
@@ -111,99 +109,122 @@ linters:
       - linters:
           - gosec
         text: "G117"
+      - path: internal/cmd/util
+        linters:
+          - revive
+        text: "avoid meaningless package names"
+      - path: _test\.go
+        linters:
+          - gocyclo
+          - gocognit
+          - errcheck
+          - dupl
+          - funlen
+      # Tests repeat strings to stay readable.
+      - path: _test\.go
+        linters:
+          - goconst
+      - path: cmd/
+        linters:
+          - gochecknoinits
+      - text: "Error return value of .((os\\.)?std(out|err)\\..*|.*Close|.*Flush|os\\.Remove(All)?|.*print(f|ln)?|os\\.(Un)?Setenv). is not checked"
+        linters:
+          - errcheck
+      - text: "use of `fmt\\.Sprintf` can be simplified"
+        linters:
+          - perfsprint
+        path: _test\.go
+      # Exclude exhaustive checks for known incomplete switches
+      - linters:
+          - exhaustive
+        text: "missing cases in switch"
+
+  settings:
+    dogsled:
+      max-blank-identifiers: 2
+
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+
+    gomodguard_v2:
+      blocked:
+        - module: github.com/pkg/errors
+          recommendations:
+            - errors
+            - fmt
+          reason: "Use standard library errors package"
+
+    govet:
+      enable:
+        - nilness
+        - shadow
+        - sortslice
+        - unusedwrite
+
+    gocyclo:
+      min-complexity: 15
+
+    gocognit:
+      min-complexity: 20
+
+    gosec:
+      excludes:
+        - G104 # Audit unhandled errors
+
+    revive:
+      rules:
+        - name: var-naming
+          disabled: false
+        - name: package-comments
+          disabled: false
+        - name: exported
+          disabled: false
+        - name: indent-error-flow
+          disabled: false
+        - name: error-return
+          disabled: false
+        - name: error-naming
+          disabled: false
+        - name: context-as-argument
+          disabled: false
+        - name: unused-parameter
+          disabled: false
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+        - opinionated
+      disabled-checks:
+        - hugeParam
+        - whyNoLint
+
+    goconst:
+      min-len: 3
+      min-occurrences: 3
+
+    dupl:
+      threshold: 100
+
+    nakedret:
+      max-func-lines: 30
+
+    exhaustive:
+      default-signifies-exhaustive: true
+
+    whitespace:
+      multi-if: false
+      multi-func: false
 
 formatters:
   enable:
     - gofmt # Standard Go formatter
     - goimports # Manages imports and formatting
-
-linters-settings:
-  dogsled:
-    max-blank-identifiers: 2
-
-  errcheck:
-    check-type-assertions: true
-    check-blank: true
-
-  goimports:
-    local-prefixes: github.com/jmreicha/cfgctl
-
-  gomodguard:
-    blocked:
-      modules:
-        - github.com/pkg/errors:
-            recommendations:
-              - errors
-              - fmt
-            reason: "Use standard library errors package"
-
-  govet:
-    enable:
-      - nilness
-      - shadow
-      - sortslice
-      - unusedwrite
-
-  gocyclo:
-    min-complexity: 15
-
-  gocognit:
-    min-complexity: 20
-
-  gosec:
-    excludes:
-      - G104 # Audit unhandled errors
-
-  revive:
-    rules:
-      - name: var-naming
-        disabled: false
-      - name: package-comments
-        disabled: false
-      - name: exported
-        disabled: false
-      - name: indent-error-flow
-        disabled: false
-      - name: error-return
-        disabled: false
-      - name: error-naming
-        disabled: false
-      - name: context-as-argument
-        disabled: false
-      - name: unused-parameter
-        disabled: false
-
-  gocritic:
-    enabled-tags:
-      - diagnostic
-      - style
-      - performance
-      - opinionated
-    disabled-checks:
-      - hugeParam
-      - whyNoLint
-
-  goconst:
-    min-len: 3
-    min-occurrences: 3
-    ignore-tests: true
-
-  dupl:
-    threshold: 100
-
-  nakedret:
-    max-func-lines: 30
-
-  exhaustive:
-    default-signifies-exhaustive: true
-
-  godot:
-    scope: all
-    capital: true
-
-  whitespace:
-    multi-if: false
-    multi-func: false
+  settings:
+    goimports:
+      local-prefixes: [github.com/jmreicha/cfgctl]
 
 output:
   formats:
@@ -216,32 +237,3 @@ output:
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0
-  new: false
-  fix: false
-  exclude-use-default: false
-  exclude-rules:
-    - path: internal/cmd/util
-      linters:
-        - revive
-      text: "avoid meaningless package names"
-    - path: _test\.go
-      linters:
-        - gocyclo
-        - gocognit
-        - errcheck
-        - dupl
-        - funlen
-    - path: cmd/
-      linters:
-        - gochecknoinits
-    - text: "Error return value of .((os\\.)?std(out|err)\\..*|.*Close|.*Flush|os\\.Remove(All)?|.*print(f|ln)?|os\\.(Un)?Setenv). is not checked"
-      linters:
-        - errcheck
-    - text: "use of `fmt\\.Sprintf` can be simplified"
-      linters:
-        - perfsprint
-      path: _test\.go
-    # Exclude exhaustive checks for known incomplete switches
-    - linters:
-        - exhaustive
-      text: "missing cases in switch"
