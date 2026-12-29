@@ -214,10 +214,6 @@ linters:
     exhaustive:
       default-signifies-exhaustive: true
 
-    godot:
-      scope: all
-      capital: true
-
     whitespace:
       multi-if: false
       multi-func: false
