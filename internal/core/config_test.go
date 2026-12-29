@@ -254,7 +254,7 @@ func TestLoadConfig_EmptyPath(t *testing.T) {
 			t.Fatalf("failed to restore working dir: %v", chdirErr)
 		}
 	}()
-	if err := os.Chdir(tmpDir); err != nil {
+	if err = os.Chdir(tmpDir); err != nil {
 		t.Fatalf("failed to change directory: %v", err)
 	}
 

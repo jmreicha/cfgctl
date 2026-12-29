@@ -28,11 +28,12 @@ cfgctl provider configuration.`,
 			viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 			viper.AutomaticEnv()
 			// This hook replaces the root one, so bind the env vars it would have.
-			_ = viper.BindPFlag("dry-run", cmd.Root().PersistentFlags().Lookup("dry-run"))
+			if err := bindFlags(cmd.Root().PersistentFlags(), "dry-run", "no-backup"); err != nil {
+				return err
+			}
 			if !cmd.Root().PersistentFlags().Changed("dry-run") {
 				dryRun = viper.GetBool("dry-run")
 			}
-			_ = viper.BindPFlag("no-backup", cmd.Root().PersistentFlags().Lookup("no-backup"))
 			if !cmd.Root().PersistentFlags().Changed("no-backup") {
 				noBackup = viper.GetBool("no-backup")
 			}
@@ -209,26 +210,9 @@ Examples:
 			}
 
 			for _, name := range args {
-				ctx, ok := config.Contexts[name]
-				if !ok {
-					return fmt.Errorf("context %q not found", name)
+				if err := deleteContext(config, name); err != nil {
+					return err
 				}
-
-				clusterName := ctx.Cluster
-				userName := ctx.AuthInfo
-				delete(config.Contexts, name)
-
-				if config.CurrentContext == name {
-					config.CurrentContext = ""
-				}
-
-				if !clusterReferenced(config, clusterName, "") {
-					delete(config.Clusters, clusterName)
-				}
-				if !userReferenced(config, userName, "") {
-					delete(config.AuthInfos, userName)
-				}
-
 				fmt.Printf("  %s %s\n", labelStyle.Render(dryRunLabel("Deleted:", "Would delete:")), sectionStyle.Render(name))
 			}
 
@@ -238,6 +222,26 @@ Examples:
 			return nil
 		},
 	}
+}
+
+// deleteContext removes a context, and its cluster and user when no other context uses them.
+func deleteContext(config *api.Config, name string) error {
+	ctx, ok := config.Contexts[name]
+	if !ok {
+		return fmt.Errorf("context %q not found", name)
+	}
+	delete(config.Contexts, name)
+
+	if config.CurrentContext == name {
+		config.CurrentContext = ""
+	}
+	if !clusterReferenced(config, ctx.Cluster, "") {
+		delete(config.Clusters, ctx.Cluster)
+	}
+	if !userReferenced(config, ctx.AuthInfo, "") {
+		delete(config.AuthInfos, ctx.AuthInfo)
+	}
+	return nil
 }
 
 // newKubeRenameCmd renames a context and its associated entries.
@@ -275,31 +279,7 @@ Examples:
 				return err
 			}
 
-			oldCluster := ctx.Cluster
-			oldUser := ctx.AuthInfo
-
-			// Check sharing before moving the context entry.
-			renameCluster := oldCluster == oldName && !clusterReferenced(config, oldCluster, oldName)
-			renameUser := oldUser == oldName && !userReferenced(config, oldUser, oldName)
-
-			config.Contexts[newName] = ctx
-			delete(config.Contexts, oldName)
-
-			if config.CurrentContext == oldName {
-				config.CurrentContext = newName
-			}
-
-			if cluster, ok := config.Clusters[oldCluster]; ok && renameCluster {
-				config.Clusters[newName] = cluster
-				delete(config.Clusters, oldCluster)
-				ctx.Cluster = newName
-			}
-
-			if authInfo, ok := config.AuthInfos[oldUser]; ok && renameUser {
-				config.AuthInfos[newName] = authInfo
-				delete(config.AuthInfos, oldUser)
-				ctx.AuthInfo = newName
-			}
+			renameContext(config, ctx, oldName, newName)
 
 			if err := writeKubeconfig(targetPath, config); err != nil {
 				return fmt.Errorf("write kubeconfig: %w", err)
@@ -308,6 +288,35 @@ Examples:
 			fmt.Printf("  %s %s → %s\n", labelStyle.Render(dryRunLabel("Renamed:", "Would rename:")), sectionStyle.Render(oldName), sectionStyle.Render(newName))
 			return nil
 		},
+	}
+}
+
+// renameContext renames a context, and its cluster and user when they share its name and no other context uses them.
+func renameContext(config *api.Config, ctx *api.Context, oldName, newName string) {
+	oldCluster := ctx.Cluster
+	oldUser := ctx.AuthInfo
+
+	// Check sharing before moving the context entry.
+	renameCluster := oldCluster == oldName && !clusterReferenced(config, oldCluster, oldName)
+	renameUser := oldUser == oldName && !userReferenced(config, oldUser, oldName)
+
+	config.Contexts[newName] = ctx
+	delete(config.Contexts, oldName)
+
+	if config.CurrentContext == oldName {
+		config.CurrentContext = newName
+	}
+
+	if cluster, ok := config.Clusters[oldCluster]; ok && renameCluster {
+		config.Clusters[newName] = cluster
+		delete(config.Clusters, oldCluster)
+		ctx.Cluster = newName
+	}
+
+	if authInfo, ok := config.AuthInfos[oldUser]; ok && renameUser {
+		config.AuthInfos[newName] = authInfo
+		delete(config.AuthInfos, oldUser)
+		ctx.AuthInfo = newName
 	}
 }
 

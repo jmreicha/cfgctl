@@ -59,6 +59,9 @@ func BuildKubeconfig(clusters []DiscoveredCluster, namingPattern string) (*api.C
 	return config, nil
 }
 
+// execAPIVersion is the version of the exec credential API that kubectl calls the AWS CLI through.
+const execAPIVersion = "client.authentication.k8s.io/v1"
+
 func buildManualKubeconfig(manualConfigs []ManualConfig) (*api.Config, error) {
 	if len(manualConfigs) == 0 {
 		return nil, errManualConfigsEmpty
@@ -66,7 +69,8 @@ func buildManualKubeconfig(manualConfigs []ManualConfig) (*api.Config, error) {
 
 	config := newKubeconfig()
 
-	for _, entry := range manualConfigs {
+	for i := range manualConfigs {
+		entry := manualConfigs[i]
 		clusterName, contextName, userName, err := resolveManualEntryNames(entry)
 		if err != nil {
 			return nil, err
@@ -82,9 +86,9 @@ func buildManualKubeconfig(manualConfigs []ManualConfig) (*api.Config, error) {
 			cluster.CertificateAuthority = caFile
 		}
 		if caData := strings.TrimSpace(entry.ClusterCAData); caData != "" {
-			decoded, err := decodeManualBase64(caData, "cluster_ca_data", entry)
-			if err != nil {
-				return nil, err
+			decoded, decodeErr := decodeManualBase64(caData, "cluster_ca_data", entry)
+			if decodeErr != nil {
+				return nil, decodeErr
 			}
 			cluster.CertificateAuthorityData = decoded
 		}
@@ -115,7 +119,7 @@ func buildManualKubeconfig(manualConfigs []ManualConfig) (*api.Config, error) {
 func execConfigForCluster(cluster DiscoveredCluster) *api.ExecConfig {
 	if cluster.AuthMode == "aws-vault" {
 		return &api.ExecConfig{
-			APIVersion: "client.authentication.k8s.io/v1",
+			APIVersion: execAPIVersion,
 			Command:    "aws-vault",
 			Args: []string{
 				"exec",
@@ -141,7 +145,7 @@ func execConfigForCluster(cluster DiscoveredCluster) *api.ExecConfig {
 	}
 
 	return &api.ExecConfig{
-		APIVersion: "client.authentication.k8s.io/v1",
+		APIVersion: execAPIVersion,
 		Command:    "aws",
 		Args: []string{
 			"eks",
@@ -211,7 +215,7 @@ func buildManualExecConfig(exec ManualExecConfig, entry ManualConfig) (*api.Exec
 		return nil, fmt.Errorf("manual config %q exec config requires command", manualConfigLabel(entry))
 	}
 	if apiVersion == "" {
-		apiVersion = "client.authentication.k8s.io/v1"
+		apiVersion = execAPIVersion
 	}
 
 	execConfig := &api.ExecConfig{
@@ -253,7 +257,7 @@ func buildManualExecEnv(env map[string]string) []api.ExecEnvVar {
 	return vars
 }
 
-func resolveManualEntryNames(entry ManualConfig) (string, string, string, error) {
+func resolveManualEntryNames(entry ManualConfig) (cluster, context, user string, err error) {
 	name := strings.TrimSpace(entry.Name)
 	clusterName := strings.TrimSpace(entry.ClusterName)
 	contextName := strings.TrimSpace(entry.ContextName)

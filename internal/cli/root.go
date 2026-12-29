@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 
 	"github.com/jmreicha/cfgctl/internal/core"
@@ -72,11 +73,9 @@ func NewRootCmd(version string) *cobra.Command {
 			viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 			viper.AutomaticEnv()
 
-			_ = viper.BindPFlag("config", cmd.Root().PersistentFlags().Lookup("config"))
-			_ = viper.BindPFlag("dry-run", cmd.Root().PersistentFlags().Lookup("dry-run"))
-			_ = viper.BindPFlag("debug", cmd.Root().PersistentFlags().Lookup("debug"))
-			_ = viper.BindPFlag("verbose", cmd.Root().PersistentFlags().Lookup("verbose"))
-			_ = viper.BindPFlag("no-backup", cmd.Root().PersistentFlags().Lookup("no-backup"))
+			if err := bindFlags(cmd.Root().PersistentFlags(), "config", "dry-run", "debug", "verbose", "no-backup"); err != nil {
+				return err
+			}
 
 			// Apply env var overrides where the flag was not explicitly set.
 			if !cmd.Root().PersistentFlags().Changed("config") {
@@ -122,6 +121,20 @@ func NewRootCmd(version string) *cobra.Command {
 	return rootCmd
 }
 
+// bindFlags lets env vars set the named flags. It skips a flag the command doesn't have.
+func bindFlags(flags *pflag.FlagSet, names ...string) error {
+	for _, name := range names {
+		flag := flags.Lookup(name)
+		if flag == nil {
+			continue
+		}
+		if err := viper.BindPFlag(name, flag); err != nil {
+			return fmt.Errorf("bind --%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 // initializeComponents sets up the core components needed by all commands.
 func initializeComponents() error {
 	logLevel := slog.LevelError
@@ -158,91 +171,76 @@ func initializeComponents() error {
 	backupManager = core.NewBackupManager("")
 	engine = core.NewEngine(registry, backupManager, config, logger)
 
-	var sshConfig *ssh.Config
-	providerConfig := config.GetProviderConfig(ssh.ProviderName)
-	if providerConfig == nil {
-		sshConfig = ssh.DefaultConfig()
-	} else {
-		typedConfig, ok := providerConfig.(*ssh.Config)
-		if !ok {
-			return fmt.Errorf("ssh provider config has unexpected type %T", providerConfig)
-		}
-		sshConfig = typedConfig
+	return registerProviders()
+}
+
+// registerProviders registers every provider with its config, after the CLI flags are applied to it.
+func registerProviders() error {
+	sshConfig, _, err := providerConfig(ssh.ProviderName, ssh.DefaultConfig)
+	if err != nil {
+		return err
 	}
 	if sshConfigPath != "" {
 		sshConfig.ConfigPath = sshConfigPath
 	}
-	if err := registry.Register(ssh.NewProvider(sshConfig)); err != nil {
-		return fmt.Errorf("failed to register ssh provider: %w", err)
+
+	grantedConfig, _, err := providerConfig(granted.ProviderName, granted.DefaultConfig)
+	if err != nil {
+		return err
 	}
 
-	var grantedConfig *granted.Config
-	providerConfig = config.GetProviderConfig(granted.ProviderName)
-	if providerConfig == nil {
-		grantedConfig = granted.DefaultConfig()
-	} else {
-		typedConfig, ok := providerConfig.(*granted.Config)
-		if !ok {
-			return fmt.Errorf("granted provider config has unexpected type %T", providerConfig)
-		}
-		grantedConfig = typedConfig
-	}
-	if err := registry.Register(granted.NewProvider(grantedConfig)); err != nil {
-		return fmt.Errorf("failed to register granted provider: %w", err)
-	}
-
-	var awsConfig *aws.Config
-	providerConfig = config.GetProviderConfig(aws.ProviderName)
-	if providerConfig == nil {
-		awsConfig = aws.DefaultConfig()
-		config.SetProviderConfig(aws.ProviderName, awsConfig)
-	} else {
-		typedConfig, ok := providerConfig.(*aws.Config)
-		if !ok {
-			return fmt.Errorf("aws provider config has unexpected type %T", providerConfig)
-		}
-		awsConfig = typedConfig
+	awsConfig, err := storedProviderConfig(aws.ProviderName, aws.DefaultConfig)
+	if err != nil {
+		return err
 	}
 	applyAWSCLIOverrides(awsConfig)
-	if err := registry.Register(aws.NewProvider(awsConfig)); err != nil {
-		return fmt.Errorf("failed to register aws provider: %w", err)
-	}
 
-	var kubernetesConfig *kubernetes.Config
-	providerConfig = config.GetProviderConfig(kubernetes.ProviderName)
-	if providerConfig == nil {
-		kubernetesConfig = kubernetes.DefaultConfig()
-		config.SetProviderConfig(kubernetes.ProviderName, kubernetesConfig)
-	} else {
-		typedConfig, ok := providerConfig.(*kubernetes.Config)
-		if !ok {
-			return fmt.Errorf("kubernetes provider config has unexpected type %T", providerConfig)
-		}
-		kubernetesConfig = typedConfig
+	kubernetesConfig, err := storedProviderConfig(kubernetes.ProviderName, kubernetes.DefaultConfig)
+	if err != nil {
+		return err
 	}
 	applyKubernetesCLIOverrides(kubernetesConfig)
-	if err := registry.Register(kubernetes.NewProvider(kubernetesConfig, kubernetes.WithLogger(logger))); err != nil {
-		return fmt.Errorf("failed to register kubernetes provider: %w", err)
-	}
 
-	var steampipeConfig *steampipe.Config
-	providerConfig = config.GetProviderConfig(steampipe.ProviderName)
-	if providerConfig == nil {
-		steampipeConfig = steampipe.DefaultConfig()
-		config.SetProviderConfig(steampipe.ProviderName, steampipeConfig)
-	} else {
-		typedConfig, ok := providerConfig.(*steampipe.Config)
-		if !ok {
-			return fmt.Errorf("steampipe provider config has unexpected type %T", providerConfig)
-		}
-		steampipeConfig = typedConfig
+	steampipeConfig, err := storedProviderConfig(steampipe.ProviderName, steampipe.DefaultConfig)
+	if err != nil {
+		return err
 	}
 	applySteampipeCLIOverrides(steampipeConfig)
-	if err := registry.Register(steampipe.NewProvider(steampipeConfig)); err != nil {
-		return fmt.Errorf("failed to register steampipe provider: %w", err)
-	}
 
+	for _, provider := range []core.Provider{
+		ssh.NewProvider(sshConfig),
+		granted.NewProvider(grantedConfig),
+		aws.NewProvider(awsConfig),
+		kubernetes.NewProvider(kubernetesConfig, kubernetes.WithLogger(logger)),
+		steampipe.NewProvider(steampipeConfig),
+	} {
+		if err := registry.Register(provider); err != nil {
+			return fmt.Errorf("failed to register %s provider: %w", provider.Name(), err)
+		}
+	}
 	return nil
+}
+
+// providerConfig returns a provider's config from the config file, or its defaults and false when it has none.
+func providerConfig[T core.ProviderConfig](name string, defaults func() T) (cfg T, found bool, err error) {
+	raw := config.GetProviderConfig(name)
+	if raw == nil {
+		return defaults(), false, nil
+	}
+	cfg, ok := raw.(T)
+	if !ok {
+		return cfg, false, fmt.Errorf("%s provider config has unexpected type %T", name, raw)
+	}
+	return cfg, true, nil
+}
+
+// storedProviderConfig also saves the defaults, so the engine sees the CLI flags applied to them.
+func storedProviderConfig[T core.ProviderConfig](name string, defaults func() T) (T, error) {
+	cfg, found, err := providerConfig(name, defaults)
+	if err == nil && !found {
+		config.SetProviderConfig(name, cfg)
+	}
+	return cfg, err
 }
 
 func applyKubernetesCLIOverrides(cfg *kubernetes.Config) {

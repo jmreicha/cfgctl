@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,14 +57,9 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 
 	core.UpdateGenerateStatus(opts, "Reading AWS profiles for steampipe connections...")
 
-	// Resolve AWS config path.
-	awsConfigPath := p.config.AWSConfigPath
-	if awsConfigPath == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, fmt.Errorf("resolve home directory: %w", err)
-		}
-		awsConfigPath = filepath.Join(home, ".aws", "config")
+	awsConfigPath, err := p.awsConfigPath()
+	if err != nil {
+		return nil, err
 	}
 
 	// Read AWS profiles.
@@ -94,41 +90,7 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 	// Deduplicate: one connection per AWS account.
 	profiles = dedupeByAccount(profiles, p.config.PreferredRoles)
 
-	// Generate new managed blocks.
-	generated := make([]spcBlock, 0, len(profiles))
-	for _, profile := range profiles {
-		connName := connectionNameForProfile(profile, p.config.ConnectionPrefix)
-		regions := resolveRegions(profile, p.config.Regions, p.config.ProfileRegions)
-		// Use only the account portion of the profile name (before "/") so
-		// that the steampipe plugin resolves credentials by account name rather
-		// than by the specific SSO role.
-		profileName := profile
-		if idx := strings.Index(profile, "/"); idx >= 0 {
-			profileName = profile[:idx]
-		}
-		blockContent := generateConnectionBlock(profileName, connName, regions, p.config.IgnoreErrorCodes)
-		generated = append(generated, spcBlock{
-			content: blockContent,
-			name:    connName,
-			managed: true,
-		})
-	}
-
-	// Merge with existing file if it exists.
-	var finalBlocks []spcBlock
-	existingContent, readErr := readFileIfExists(outputPath)
-	switch {
-	case readErr != nil:
-		result.Warnings = append(result.Warnings, fmt.Sprintf("failed to parse existing config, user blocks may not be preserved: %v", readErr))
-		finalBlocks = generated
-	case existingContent == "" || (opts != nil && opts.Replace):
-		finalBlocks = generated
-	default:
-		existingBlocks := parseSPCBlocks(existingContent)
-		finalBlocks = mergeBlocks(existingBlocks, generated)
-	}
-
-	finalContent := renderBlocks(finalBlocks)
+	finalContent := renderBlocks(p.mergeWithExisting(p.connectionBlocks(profiles), opts, result))
 
 	result.Metadata["connections"] = len(profiles)
 
@@ -146,6 +108,50 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 
 	result.FilesCreated = append(result.FilesCreated, outputPath)
 	return result, nil
+}
+
+// awsConfigPath returns the configured AWS config file, or ~/.aws/config.
+func (p *Provider) awsConfigPath() (string, error) {
+	if p.config.AWSConfigPath != "" {
+		return p.config.AWSConfigPath, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve home directory: %w", err)
+	}
+	return filepath.Join(home, ".aws", "config"), nil
+}
+
+// connectionBlocks returns one managed connection block per profile.
+func (p *Provider) connectionBlocks(profiles []string) []spcBlock {
+	blocks := make([]spcBlock, 0, len(profiles))
+	for _, profile := range profiles {
+		connName := connectionNameForProfile(profile, p.config.ConnectionPrefix)
+		regions := resolveRegions(profile, p.config.Regions, p.config.ProfileRegions)
+		// Use only the account portion of the profile name (before "/") so
+		// that the steampipe plugin resolves credentials by account name rather
+		// than by the specific SSO role.
+		account, _, _ := strings.Cut(profile, "/")
+		blocks = append(blocks, spcBlock{
+			content: generateConnectionBlock(account, connName, regions, p.config.IgnoreErrorCodes),
+			name:    connName,
+			managed: true,
+		})
+	}
+	return blocks
+}
+
+// mergeWithExisting keeps the user's own blocks from the existing file, unless it's being replaced.
+func (p *Provider) mergeWithExisting(generated []spcBlock, opts *core.GenerateOptions, result *core.Result) []spcBlock {
+	existing, err := readFileIfExists(p.config.ConfigPath)
+	if err != nil {
+		result.Warnings = append(result.Warnings, fmt.Sprintf("failed to parse existing config, user blocks may not be preserved: %v", err))
+		return generated
+	}
+	if existing == "" || (opts != nil && opts.Replace) {
+		return generated
+	}
+	return mergeBlocks(parseSPCBlocks(existing), generated)
 }
 
 // applyGenerateOptions merges CLI-supplied options into the provider config.
@@ -170,7 +176,7 @@ func (p *Provider) applyGenerateOptions(opts *core.GenerateOptions) error {
 // Only profiles that contain `sso_auto_populated = true` are returned; this
 // restricts generation to profiles that were written by an SSO login tool
 // rather than manually maintained entries.
-func parseAWSProfiles(path string) (_ []string, _ string, err error) {
+func parseAWSProfiles(path string) (profiles []string, warning string, err error) {
 	// #nosec G304 -- path is user-configurable
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
@@ -185,49 +191,38 @@ func parseAWSProfiles(path string) (_ []string, _ string, err error) {
 		}
 	}()
 
-	type profileState struct {
-		name          string
-		autoPopulated bool
+	profiles, err = scanAutoPopulatedProfiles(f)
+	if err != nil {
+		return nil, "", fmt.Errorf("read AWS config: %w", err)
 	}
+	return profiles, "", nil
+}
 
+// scanAutoPopulatedProfiles returns the names of the profiles that set `sso_auto_populated = true`.
+func scanAutoPopulatedProfiles(r io.Reader) ([]string, error) {
 	var profiles []string
-	var current *profileState
+	// The profile being read, or "" outside a profile section and once it's been added.
+	current := ""
 
-	flush := func() {
-		if current != nil && current.autoPopulated {
-			profiles = append(profiles, current.name)
-		}
-		current = nil
-	}
-
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			flush()
-			inner := line[1 : len(line)-1]
-			if strings.HasPrefix(inner, "profile ") {
-				current = &profileState{name: strings.TrimPrefix(inner, "profile ")}
+			name, ok := strings.CutPrefix(line[1:len(line)-1], "profile ")
+			if !ok {
+				name = ""
 			}
+			current = name
 			continue
 		}
 
-		if current == nil {
-			continue
-		}
-
-		if k, v, ok := splitKV(line); ok && k == "sso_auto_populated" && v == "true" {
-			current.autoPopulated = true
+		if k, v, ok := splitKV(line); ok && current != "" && k == "sso_auto_populated" && v == "true" {
+			profiles = append(profiles, current)
+			current = ""
 		}
 	}
-	flush()
-
-	if err := scanner.Err(); err != nil {
-		return nil, "", fmt.Errorf("read AWS config: %w", err)
-	}
-
-	return profiles, "", nil
+	return profiles, scanner.Err()
 }
 
 // splitKV parses a "key = value" line from an AWS config file.
@@ -240,7 +235,7 @@ func splitKV(line string) (key, value string, ok bool) {
 }
 
 // filterProfiles returns only profiles whose name appears in the allowed set.
-func filterProfiles(profiles []string, allowed []string) []string {
+func filterProfiles(profiles, allowed []string) []string {
 	set := make(map[string]bool, len(allowed))
 	for _, a := range allowed {
 		set[a] = true

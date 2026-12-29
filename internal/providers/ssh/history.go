@@ -26,7 +26,7 @@ var (
 
 	// sshOptionsRegex matches SSH command-line options.
 	portFlagRegex     = regexp.MustCompile(`-p\s+(\d+)`)
-	identityFlagRegex = regexp.MustCompile(`-i\s+([^\s]+)`)
+	identityFlagRegex = regexp.MustCompile(`-i\s+(\S+)`)
 	userHostRegex     = regexp.MustCompile(`(?:^|\s)([a-zA-Z0-9_-]+)@([a-zA-Z0-9._-]+)(?:\s|$)`)
 	hostOnlyRegex     = regexp.MustCompile(`(?:^|\s)([a-zA-Z0-9._-]+)(?:\s|$)`)
 )
@@ -106,6 +106,25 @@ func parseHistoryFile(path string) ([]Command, error) {
 	return commands, nil
 }
 
+// resolveIdentityFile expands a leading ~/ or environment variables, and takes a relative path
+// from the home directory. Without a home directory, the path stays as it is.
+func resolveIdentityFile(path string) string {
+	home, err := os.UserHomeDir()
+
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		if err == nil {
+			path = filepath.Join(home, rest)
+		}
+	} else {
+		path = os.ExpandEnv(path)
+	}
+
+	if !filepath.IsAbs(path) && err == nil {
+		path = filepath.Join(home, path)
+	}
+	return path
+}
+
 // parseSSHCommand extracts SSH connection details from a command line.
 func parseSSHCommand(line string) (Command, bool) {
 	// Check if line contains an SSH command
@@ -128,28 +147,7 @@ func parseSSHCommand(line string) (Command, bool) {
 
 	// Extract identity file flag (-i)
 	if identityMatch := identityFlagRegex.FindStringSubmatch(args); identityMatch != nil {
-		identityFile := identityMatch[1]
-
-		// Expand tilde to home directory
-		if strings.HasPrefix(identityFile, "~/") {
-			home, err := os.UserHomeDir()
-			if err == nil {
-				identityFile = filepath.Join(home, identityFile[2:])
-			}
-		} else {
-			// Expand environment variables
-			identityFile = os.ExpandEnv(identityFile)
-		}
-
-		// Convert relative paths to absolute if possible
-		if !filepath.IsAbs(identityFile) {
-			home, err := os.UserHomeDir()
-			if err == nil {
-				identityFile = filepath.Join(home, identityFile)
-			}
-		}
-
-		cmd.IdentityFile = identityFile
+		cmd.IdentityFile = resolveIdentityFile(identityMatch[1])
 	}
 
 	// Remove flags from args to extract user@host pattern

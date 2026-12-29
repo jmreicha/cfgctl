@@ -79,7 +79,6 @@ func DiscoverEKSClusters(ctx context.Context, cfg *Config, factory EKSClientFact
 			logger.Debug("using SSO token auth")
 		case isAWSVaultAvailable():
 			logger.Debug("using aws-vault auth")
-			var err error
 			vaultCreds, err = prefetchAWSVaultCredentials(ctx, profiles)
 			if err != nil {
 				return nil, nil, fmt.Errorf("prefetch aws-vault credentials: %w", err)

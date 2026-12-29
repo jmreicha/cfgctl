@@ -79,7 +79,7 @@ func TestE2E_SSHProvider_GenerateWorkflow(t *testing.T) {
 	}
 
 	// Verify file exists
-	if _, err := os.Stat(configPath); os.IsNotExist(err) {
+	if _, err = os.Stat(configPath); os.IsNotExist(err) {
 		t.Fatal("config file was not created")
 	}
 

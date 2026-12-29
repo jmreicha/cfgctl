@@ -10,7 +10,7 @@ import (
 	"github.com/jmreicha/cfgctl/internal/core"
 )
 
-func writeTokenFile(t *testing.T, dir, name string, content string) {
+func writeTokenFile(t *testing.T, dir, name, content string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 		t.Fatalf("write token file: %v", err)

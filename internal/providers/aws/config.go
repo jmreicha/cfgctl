@@ -169,16 +169,8 @@ func (c *Config) Validate() error {
 	}
 
 	if !c.Demo {
-		if strings.TrimSpace(c.SSO.StartURL) == "" {
-			return errSSOStartURLEmpty
-		}
-
-		if strings.TrimSpace(c.SSO.Region) == "" {
-			return errSSORegionEmpty
-		}
-
-		if len(c.TokenCachePaths) == 0 {
-			return errTokenCachePathsEmpty
+		if err := c.requireSSO(); err != nil {
+			return err
 		}
 	}
 
@@ -187,22 +179,47 @@ func (c *Config) Validate() error {
 		return err
 	}
 
-	credentialsPath := ""
+	credentialsPath := c.CredentialsPath
 	if c.GenerateCredentials {
 		credentialsPath, err = normalizeCredentialsPath(c.CredentialsPath)
 		if err != nil {
 			return err
 		}
 	}
-	normalized := make([]string, 0, len(c.TokenCachePaths))
+
+	tokenCachePaths := make([]string, 0, len(c.TokenCachePaths))
 	for _, path := range c.TokenCachePaths {
-		normalizedPath, err := normalizePath(path)
-		if err != nil {
-			return err
+		normalized, pathErr := normalizePath(path)
+		if pathErr != nil {
+			return pathErr
 		}
-		normalized = append(normalized, normalizedPath)
+		tokenCachePaths = append(tokenCachePaths, normalized)
 	}
 
+	// Nothing changes until every check has passed.
+	c.applyDefaults()
+	c.ConfigPath = configPath
+	c.CredentialsPath = credentialsPath
+	c.TokenCachePaths = tokenCachePaths
+
+	return nil
+}
+
+// requireSSO checks the settings that only demo mode can do without.
+func (c *Config) requireSSO() error {
+	if strings.TrimSpace(c.SSO.StartURL) == "" {
+		return errSSOStartURLEmpty
+	}
+	if strings.TrimSpace(c.SSO.Region) == "" {
+		return errSSORegionEmpty
+	}
+	if len(c.TokenCachePaths) == 0 {
+		return errTokenCachePathsEmpty
+	}
+	return nil
+}
+
+func (c *Config) applyDefaults() {
 	c.SSO.Region = strings.TrimSpace(c.SSO.Region)
 	c.SSO.StartURL = strings.TrimSpace(c.SSO.StartURL)
 	if c.Demo {
@@ -225,13 +242,6 @@ func (c *Config) Validate() error {
 	if strings.TrimSpace(c.MarkerKey) == "" {
 		c.MarkerKey = defaultMarkerKey
 	}
-	c.ConfigPath = configPath
-	if c.GenerateCredentials {
-		c.CredentialsPath = credentialsPath
-	}
-	c.TokenCachePaths = normalized
-
-	return nil
 }
 
 // GetConfigPath returns the path to the primary config file.

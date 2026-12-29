@@ -603,7 +603,7 @@ func TestKube_DryRunWritesNothing(t *testing.T) {
 
 			cmd := tt.cmd()
 			cmd.SetArgs(tt.args(dir))
-			if err := cmd.Execute(); err != nil {
+			if err = cmd.Execute(); err != nil {
 				t.Fatalf("%s failed: %v", tt.name, err)
 			}
 
@@ -761,7 +761,7 @@ func TestKubeMerge_BackupReplacesOldFile(t *testing.T) {
 
 	cmd := newKubeMergeCmd()
 	cmd.SetArgs([]string{source})
-	if err := cmd.Execute(); err != nil {
+	if err = cmd.Execute(); err != nil {
 		t.Fatalf("merge failed: %v", err)
 	}
 

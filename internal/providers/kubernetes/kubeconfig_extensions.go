@@ -68,8 +68,6 @@ func stampCfgctlExtensions(config *api.Config, source string) {
 
 // preserveUnmanagedEntries copies entries from existing that are not managed by
 // cfgctl into target, without overwriting entries already present in target.
-//
-//nolint:gocognit // merging four kubeconfig maps requires inherent branching per entry type
 func preserveUnmanagedEntries(target, existing *api.Config) {
 	if target == nil || existing == nil {
 		return
@@ -78,32 +76,9 @@ func preserveUnmanagedEntries(target, existing *api.Config) {
 	ensureKubeconfigDefaults(target)
 	ensureKubeconfigDefaults(existing)
 
-	for name, cluster := range existing.Clusters {
-		if isCfgctlManaged(cluster.Extensions) {
-			continue
-		}
-		if _, exists := target.Clusters[name]; !exists {
-			target.Clusters[name] = cluster
-		}
-	}
-
-	for name, authInfo := range existing.AuthInfos {
-		if isCfgctlManaged(authInfo.Extensions) {
-			continue
-		}
-		if _, exists := target.AuthInfos[name]; !exists {
-			target.AuthInfos[name] = authInfo
-		}
-	}
-
-	for name, ctx := range existing.Contexts {
-		if isCfgctlManaged(ctx.Extensions) {
-			continue
-		}
-		if _, exists := target.Contexts[name]; !exists {
-			target.Contexts[name] = ctx
-		}
-	}
+	copyUnmanaged(target.Clusters, existing.Clusters, func(c *api.Cluster) map[string]runtime.Object { return c.Extensions })
+	copyUnmanaged(target.AuthInfos, existing.AuthInfos, func(a *api.AuthInfo) map[string]runtime.Object { return a.Extensions })
+	copyUnmanaged(target.Contexts, existing.Contexts, func(c *api.Context) map[string]runtime.Object { return c.Extensions })
 
 	if existing.CurrentContext != "" && target.CurrentContext == "" {
 		if ctx, ok := existing.Contexts[existing.CurrentContext]; ok {
@@ -123,6 +98,18 @@ func preserveUnmanagedEntries(target, existing *api.Config) {
 		}
 		if _, exists := target.Extensions[key]; !exists {
 			target.Extensions[key] = val
+		}
+	}
+}
+
+// copyUnmanaged copies the entries that cfgctl doesn't manage and that target doesn't already have.
+func copyUnmanaged[T any](target, existing map[string]T, extensions func(T) map[string]runtime.Object) {
+	for name, entry := range existing {
+		if isCfgctlManaged(extensions(entry)) {
+			continue
+		}
+		if _, exists := target[name]; !exists {
+			target[name] = entry
 		}
 	}
 }

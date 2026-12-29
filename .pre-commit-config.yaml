@@ -28,7 +28,9 @@ repos:
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.16.0
     hooks:
-      - id: golangci-lint
+      - id: golangci-lint-config-verify
+      # The plain golangci-lint hook only checks uncommitted lines, so in CI it checks nothing.
+      - id: golangci-lint-full
 
   - repo: https://github.com/rbubley/mirrors-prettier
     rev: v3.9.6

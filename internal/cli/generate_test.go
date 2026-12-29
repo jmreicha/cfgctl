@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/jmreicha/cfgctl/internal/core"
@@ -167,9 +166,9 @@ func TestPrintGenerateResults(t *testing.T) {
 	results := map[string]*core.Result{
 		"test": {
 			Provider:     "test",
-			FilesCreated: []string{filepath.Join("/tmp", "created")},
-			FilesSkipped: []string{filepath.Join("/tmp", "skipped")},
-			BackupPath:   filepath.Join("/tmp", "backup"),
+			FilesCreated: []string{"/tmp/created"},
+			FilesSkipped: []string{"/tmp/skipped"},
+			BackupPath:   "/tmp/backup",
 			Warnings:     []string{"warning"},
 		},
 	}

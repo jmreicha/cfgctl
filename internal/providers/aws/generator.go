@@ -23,8 +23,8 @@ type generatedProfile struct {
 }
 
 // BuildConfigContent renders the AWS shared config content for discovered profiles.
-func BuildConfigContent(cfg *Config, profiles []DiscoveredProfile) (string, []string, error) {
-	content, _, warnings, err := BuildGeneratedConfigContent(cfg, profiles)
+func BuildConfigContent(cfg *Config, profiles []DiscoveredProfile) (content string, warnings []string, err error) {
+	content, _, warnings, err = BuildGeneratedConfigContent(cfg, profiles)
 	if err != nil {
 		return "", nil, err
 	}
@@ -33,7 +33,7 @@ func BuildConfigContent(cfg *Config, profiles []DiscoveredProfile) (string, []st
 }
 
 // BuildGeneratedConfigContent renders config content and returns generated profile names.
-func BuildGeneratedConfigContent(cfg *Config, profiles []DiscoveredProfile) (string, []string, []string, error) {
+func BuildGeneratedConfigContent(cfg *Config, profiles []DiscoveredProfile) (content string, names, warnings []string, err error) {
 	if cfg == nil {
 		return "", nil, nil, errors.New("aws config is nil")
 	}
@@ -81,7 +81,7 @@ func BuildGeneratedConfigContent(cfg *Config, profiles []DiscoveredProfile) (str
 	return strings.TrimRight(builder.String(), "\n"), generatedNames, warnings, nil
 }
 
-func buildProfileIndex(cfg *Config, profiles []DiscoveredProfile) ([]string, map[string]generatedProfile, error) {
+func buildProfileIndex(cfg *Config, profiles []DiscoveredProfile) (order []string, index map[string]generatedProfile, err error) {
 	if cfg == nil {
 		return nil, nil, errors.New("aws config is nil")
 	}
@@ -96,11 +96,11 @@ func buildProfileIndex(cfg *Config, profiles []DiscoveredProfile) ([]string, map
 	}
 
 	profileMap := make(map[string]generatedProfile)
-	order := make([]string, 0, len(profiles))
+	order = make([]string, 0, len(profiles))
 	for _, profile := range profiles {
-		name, err := executeTemplate(profileTemplate, profile)
-		if err != nil {
-			return nil, nil, err
+		name, nameErr := executeTemplate(profileTemplate, profile)
+		if nameErr != nil {
+			return nil, nil, nameErr
 		}
 		name = strings.ToLower(strings.TrimSpace(name))
 		if name == "" {
@@ -153,14 +153,14 @@ type roleChainProfile struct {
 	SourceProfile string
 }
 
-func buildRoleChainIndex(cfg *Config, sourceProfiles map[string]bool) ([]string, map[string]roleChainProfile, []string, error) {
+func buildRoleChainIndex(cfg *Config, sourceProfiles map[string]bool) (order []string, index map[string]roleChainProfile, warnings []string, err error) {
 	if cfg == nil {
 		return nil, nil, nil, errors.New("aws config is nil")
 	}
 
 	profileMap := make(map[string]roleChainProfile)
-	order := make([]string, 0, len(cfg.RoleChains))
-	warnings := []string{}
+	order = make([]string, 0, len(cfg.RoleChains))
+	warnings = []string{}
 	for i, chain := range cfg.RoleChains {
 		name := strings.ToLower(strings.TrimSpace(chain.Name))
 		if name == "" {
@@ -244,7 +244,7 @@ func writeRoleChainSection(builder *strings.Builder, cfg *Config, profile roleCh
 }
 
 // BuildCredentialProcessContent renders credentials file content using credential_process.
-func BuildCredentialProcessContent(cfg *Config, profiles []DiscoveredProfile) (string, []string, []string, error) {
+func BuildCredentialProcessContent(cfg *Config, profiles []DiscoveredProfile) (content string, names, warnings []string, err error) {
 	if cfg == nil {
 		return "", nil, nil, errors.New("aws config is nil")
 	}

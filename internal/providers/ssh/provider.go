@@ -108,19 +108,7 @@ func (p *Provider) Name() string {
 func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*core.Result, error) {
 	result := core.NewResult(p.Name())
 
-	if p.config == nil {
-		return nil, errProviderConfigNil
-	}
-
-	if opts != nil && opts.Config != nil {
-		cfg, ok := opts.Config.(*Config)
-		if !ok {
-			return nil, errors.New("ssh config has unexpected type")
-		}
-		p.config = cfg
-	}
-
-	if err := p.config.Validate(); err != nil {
+	if err := p.applyGenerateOptions(opts); err != nil {
 		return nil, err
 	}
 
@@ -149,17 +137,9 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 
 	core.UpdateGenerateStatus(opts, fmt.Sprintf("Configuring %d SSH hosts...", len(p.config.Hosts)))
 
-	// Parse existing config or create new one
-	var cfg *ssh_config.Config
-	_, statErr := os.Stat(configPath)
-	if statErr == nil && (opts == nil || !opts.Replace) {
-		var err error
-		cfg, err = ParseConfig(configPath)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse existing config: %w", err)
-		}
-	} else {
-		cfg = &ssh_config.Config{}
+	cfg, err := loadOrNewConfig(configPath, opts)
+	if err != nil {
+		return nil, err
 	}
 
 	existingHosts := FindHostsByPatterns(cfg)
@@ -198,6 +178,34 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 	return result, nil
 }
 
+// applyGenerateOptions merges CLI-supplied options into the provider config.
+func (p *Provider) applyGenerateOptions(opts *core.GenerateOptions) error {
+	if p.config == nil {
+		return errProviderConfigNil
+	}
+	if opts != nil && opts.Config != nil {
+		cfg, ok := opts.Config.(*Config)
+		if !ok {
+			return errors.New("ssh config has unexpected type")
+		}
+		p.config = cfg
+	}
+	return p.config.Validate()
+}
+
+// loadOrNewConfig parses the existing config, or starts an empty one when there is none or it's being replaced.
+func loadOrNewConfig(path string, opts *core.GenerateOptions) (*ssh_config.Config, error) {
+	_, statErr := os.Stat(path)
+	if exists := statErr == nil; !exists || (opts != nil && opts.Replace) {
+		return &ssh_config.Config{}, nil
+	}
+	cfg, err := ParseConfig(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse existing config: %w", err)
+	}
+	return cfg, nil
+}
+
 // mergeHistoryHosts parses shell history and merges discovered hosts into the configuration.
 func (p *Provider) mergeHistoryHosts(result *core.Result) error {
 	historyCommands, err := ParseHistoryFiles()
@@ -231,10 +239,7 @@ func (p *Provider) mergeHistoryHosts(result *core.Result) error {
 }
 
 // upsertHosts adds or updates hosts in the SSH configuration.
-func (p *Provider) upsertHosts(cfg *ssh_config.Config, existingHosts map[string]*ssh_config.Host, result *core.Result) (int, int) {
-	hostsAdded := 0
-	hostsUpdated := 0
-
+func (p *Provider) upsertHosts(cfg *ssh_config.Config, existingHosts map[string]*ssh_config.Host, result *core.Result) (hostsAdded, hostsUpdated int) {
 	for _, host := range p.config.Hosts {
 		existingHost := existingHosts[host.Host]
 		if existingHost != nil {
