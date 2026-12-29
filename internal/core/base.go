@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ManagedConfig extends ProviderConfig with the lifecycle metadata that
@@ -68,7 +69,7 @@ func (b *BaseProvider) Backup(_ context.Context) (string, error) {
 }
 
 // Restore copies a backup made by Backup over the config file. When the config
-// has changed since the backup, the replaced version is kept as <backupPath>.failed.
+// has changed since the backup, the replaced version is kept as <config>.<timestamp>.failed.bak.
 func (b *BaseProvider) Restore(_ context.Context, backupPath string) error {
 	if b == nil || b.config == nil {
 		return errors.New("provider config is nil")
@@ -93,7 +94,9 @@ func restoreFile(backupPath, path string) error {
 			return nil
 		}
 		// Someone else, such as the AWS CLI, may have edited the config since the backup.
-		if err := copyFile(path, backupPath+".failed"); err != nil {
+		// The name ends in .bak so that excludes for backups, such as kube merge's, cover it.
+		kept := strings.TrimSuffix(backupPath, ".bak") + ".failed.bak"
+		if err := copyFile(path, kept); err != nil {
 			return err
 		}
 	}

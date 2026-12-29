@@ -72,7 +72,7 @@ Creates a backup of existing configuration files before generation. Returns the 
 
 #### Restore(ctx context.Context, backupPath string) error
 
-Restores configuration from a backup. The `backupPath` should be a path returned by `Backup()`. If the config changed after the backup, `BaseProvider` first keeps that version as `<backupPath>.failed`.
+Restores configuration from a backup. The `backupPath` should be a path returned by `Backup()`. If the config changed after the backup, `BaseProvider` first keeps that version as `<config>.<timestamp>.failed.bak`.
 
 #### Clean(ctx context.Context) error
 

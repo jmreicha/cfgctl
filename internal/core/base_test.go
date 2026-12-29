@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -308,7 +309,7 @@ func TestBaseProvider_Restore_KeepsTheVersionItReplaces(t *testing.T) {
 		t.Fatalf("Restore failed: %v", err)
 	}
 
-	want := map[string]string{path: "original", backup: "original", backup + ".failed": "edited meanwhile"}
+	want := map[string]string{path: "original", backup: "original", path + ".20260102-030405.failed.bak": "edited meanwhile"}
 	for file, content := range want {
 		got, err := os.ReadFile(file) // #nosec G304 -- file is from t.TempDir.
 		if err != nil {
@@ -334,7 +335,7 @@ func TestBaseProvider_Restore_UnchangedConfigKeepsNoCopy(t *testing.T) {
 	if err := b.Restore(context.Background(), backup); err != nil {
 		t.Fatalf("Restore failed: %v", err)
 	}
-	if _, err := os.Stat(backup + ".failed"); !os.IsNotExist(err) {
+	if _, err := os.Stat(strings.TrimSuffix(backup, ".bak") + ".failed.bak"); !os.IsNotExist(err) {
 		t.Errorf("expected no copy of an unchanged config, got %v", err)
 	}
 }
