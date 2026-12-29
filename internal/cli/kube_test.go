@@ -392,9 +392,55 @@ func TestKubeMerge_Backup(t *testing.T) {
 		t.Fatalf("merge failed: %v", err)
 	}
 
-	if _, err := os.Stat(target + ".bak"); err != nil {
-		t.Fatal("expected backup file to be created")
+	if backups := kubeBackups(t, target); len(backups) != 1 {
+		t.Fatalf("backups = %v, want 1", backups)
 	}
+}
+
+func kubeBackups(t *testing.T, target string) []string {
+	t.Helper()
+	backups, err := filepath.Glob(target + ".*bak")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return backups
+}
+
+func TestKubeMerge_SecondMergeKeepsFirstBackup(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "config")
+	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
+	original, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kubeconfig, noBackup = target, false
+	defer func() { kubeconfig = "" }()
+	for _, name := range []string{"a", "b"} {
+		source := filepath.Join(dir, name+".yaml")
+		writeTestKubeconfig(t, source, testKubeconfig(name))
+		cmd := newKubeMergeCmd()
+		cmd.SetArgs([]string{source})
+		if err = cmd.Execute(); err != nil {
+			t.Fatalf("merge failed: %v", err)
+		}
+	}
+
+	backups := kubeBackups(t, target)
+	if len(backups) != 2 {
+		t.Fatalf("backups = %v, want 2", backups)
+	}
+	for _, backup := range backups {
+		content, err := os.ReadFile(backup) // #nosec G304 -- backup is in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Equal(content, original) {
+			return
+		}
+	}
+	t.Errorf("no backup in %v holds the original", backups)
 }
 
 func TestResolveKubeconfig_Flag(t *testing.T) {
@@ -614,23 +660,24 @@ func TestKube_DryRunWritesNothing(t *testing.T) {
 			if !bytes.Equal(after, before) {
 				t.Errorf("dry run changed %s", target)
 			}
-			for _, f := range []string{target + ".bak", filepath.Join(dir, "exported.yaml")} {
-				if _, err := os.Stat(f); !os.IsNotExist(err) {
-					t.Errorf("dry run created %s", f)
-				}
+			if backups := kubeBackups(t, target); len(backups) != 0 {
+				t.Errorf("dry run created backups %v", backups)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "exported.yaml")); !os.IsNotExist(err) {
+				t.Error("dry run created exported.yaml")
 			}
 		})
 	}
 }
 
-// The backup holds credentials, so it stays private even when an older, readable one exists.
+// The backup holds credentials, so it's private even when the kubeconfig is readable by others.
 func TestKubeMerge_BackupIsPrivate(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "config")
 	source := filepath.Join(dir, "source.yaml")
 	writeTestKubeconfig(t, target, testKubeconfig(existingCtx))
 	writeTestKubeconfig(t, source, testKubeconfig("new-ctx"))
-	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
+	if err := os.Chmod(target, 0o644); err != nil { //nolint:gosec // the test needs a readable kubeconfig
 		t.Fatal(err)
 	}
 
@@ -643,7 +690,11 @@ func TestKubeMerge_BackupIsPrivate(t *testing.T) {
 		t.Fatalf("merge failed: %v", err)
 	}
 
-	info, err := os.Stat(target + ".bak")
+	backups := kubeBackups(t, target)
+	if len(backups) != 1 {
+		t.Fatalf("backups = %v, want 1", backups)
+	}
+	info, err := os.Stat(backups[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -687,8 +738,8 @@ func TestKube_DryRunFromEnv(t *testing.T) {
 			if after, _ := os.ReadFile(target); !bytes.Equal(after, before) {
 				t.Errorf("CFGCTL_DRY_RUN changed %s", target)
 			}
-			if _, err := os.Stat(target + ".bak"); !os.IsNotExist(err) {
-				t.Errorf("CFGCTL_DRY_RUN created a backup")
+			if backups := kubeBackups(t, target); len(backups) != 0 {
+				t.Errorf("CFGCTL_DRY_RUN created backups %v", backups)
 			}
 			if !strings.Contains(out, tt.want) {
 				t.Errorf("output = %q, want it to contain %q", out, tt.want)
@@ -740,8 +791,8 @@ func TestKubeExport_FileIsPrivate(t *testing.T) {
 	}
 }
 
-// A reader that opened the old backup first must not see the new credentials.
-func TestKubeMerge_BackupReplacesOldFile(t *testing.T) {
+// Older versions wrote <kubeconfig>.bak. It may hold the only copy of the original, so it stays as it is.
+func TestKubeMerge_LeavesOldBackupAlone(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "config")
 	source := filepath.Join(dir, "source.yaml")
@@ -750,26 +801,21 @@ func TestKubeMerge_BackupReplacesOldFile(t *testing.T) {
 	if err := os.WriteFile(target+".bak", []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := os.Open(target + ".bak")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = reader.Close() }()
 
 	kubeconfig, noBackup = target, false
 	defer func() { kubeconfig = "" }()
 
 	cmd := newKubeMergeCmd()
 	cmd.SetArgs([]string{source})
-	if err = cmd.Execute(); err != nil {
+	if err := cmd.Execute(); err != nil {
 		t.Fatalf("merge failed: %v", err)
 	}
 
-	seen, err := io.ReadAll(reader)
+	got, err := os.ReadFile(target + ".bak")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(seen) != "old" {
-		t.Errorf("an open reader of the old backup saw %q, want %q", seen, "old")
+	if string(got) != "old" {
+		t.Errorf("the old backup = %q, want %q", got, "old")
 	}
 }

@@ -137,6 +137,18 @@ func bindFlags(flags *pflag.FlagSet, names ...string) error {
 
 // initializeComponents sets up the core components needed by all commands.
 func initializeComponents() error {
+	var err error
+	config, err = core.LoadConfig(cfgFile)
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if config == nil {
+		config = core.NewConfig()
+	}
+	resolveOption("verbose", &verbose, &config.Verbose)
+	resolveOption("dry-run", &dryRun, &config.DryRun)
+	resolveOption("no-backup", &noBackup, &config.NoBackup)
+
 	logLevel := slog.LevelError
 	if verbose {
 		logLevel = slog.LevelInfo
@@ -148,30 +160,20 @@ func initializeComponents() error {
 		Level: logLevel,
 	}))
 
-	var err error
-	config, err = core.LoadConfig(cfgFile)
-	if err != nil {
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	if config == nil {
-		config = core.NewConfig()
-	}
-
-	if verbose {
-		config.Verbose = true
-	}
-	if dryRun {
-		config.DryRun = true
-	}
-	if noBackup {
-		config.NoBackup = true
-	}
-
 	registry = core.NewRegistry()
 	backupManager = core.NewBackupManager("")
 	engine = core.NewEngine(registry, backupManager, config, logger)
 
 	return registerProviders()
+}
+
+// resolveOption makes the CLI option and the config file agree. A flag or env var wins over the file.
+func resolveOption(name string, option, fromFile *bool) {
+	// IsSet is false for a flag that only has its default.
+	if !*option && !viper.IsSet(name) {
+		*option = *fromFile
+	}
+	*fromFile = *option
 }
 
 // registerProviders registers every provider with its config, after the CLI flags are applied to it.

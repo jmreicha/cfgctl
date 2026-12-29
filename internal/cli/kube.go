@@ -11,6 +11,8 @@ import (
 	"github.com/spf13/viper"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 var kubeconfig string
@@ -85,21 +87,6 @@ func writeKubeconfig(path string, config *api.Config) error {
 	return clientcmd.WriteToFile(*config, path)
 }
 
-func backupKubeconfig(path string) (string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // path is resolved from flag/env/default, not user-uploaded
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	backupPath := path + ".bak"
-	if err := writePrivate(backupPath, data); err != nil {
-		return "", err
-	}
-	return backupPath, nil
-}
-
 // newKubeMergeCmd merges one or more kubeconfig files into the target.
 func newKubeMergeCmd() *cobra.Command {
 	return &cobra.Command{
@@ -172,7 +159,7 @@ func maybeBackup(path string) error {
 	if noBackup || dryRun {
 		return nil
 	}
-	bp, err := backupKubeconfig(path)
+	bp, err := core.BackupFile(path)
 	if err != nil {
 		return fmt.Errorf("backup failed: %w", err)
 	}

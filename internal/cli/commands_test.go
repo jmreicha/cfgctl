@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -410,6 +411,53 @@ func TestEnvVarVerbose(t *testing.T) {
 	}
 	if !config.Verbose {
 		t.Fatal("expected Verbose=true from CFGCTL_VERBOSE env var")
+	}
+}
+
+// The config file sets the global options, and an explicit flag or env var wins over it.
+func TestConfigFileGlobalOptions(t *testing.T) {
+	const allOn = "dry_run: true\nno_backup: true\nverbose: true\n"
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+		want bool
+	}{
+		{name: "config file only", want: true},
+		{name: "flags win", args: []string{"--dry-run=false", "--no-backup=false", "--verbose=false"}},
+		{name: "env vars win", env: map[string]string{
+			"CFGCTL_DRY_RUN": "false", "CFGCTL_NO_BACKUP": "false", "CFGCTL_VERBOSE": "false",
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "cfgctl.yaml")
+			if err := os.WriteFile(path, []byte(allOn), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for key, value := range tt.env {
+				t.Setenv(key, value)
+			}
+			defer func() { cfgFile, dryRun, noBackup, verbose = "", false, false, false }()
+
+			cmd := NewRootCmd("test")
+			cmd.SetArgs(append([]string{"list", "--config", path}, tt.args...))
+			captureStdout(t, func() {
+				if err := cmd.Execute(); err != nil {
+					t.Fatalf("list failed: %v", err)
+				}
+			})
+
+			got := map[string]bool{
+				"dryRun": dryRun, "noBackup": noBackup, "verbose": verbose,
+				"config.DryRun": config.DryRun, "config.NoBackup": config.NoBackup, "config.Verbose": config.Verbose,
+			}
+			for name, value := range got {
+				if value != tt.want {
+					t.Errorf("%s = %v, want %v", name, value, tt.want)
+				}
+			}
+		})
 	}
 }
 
