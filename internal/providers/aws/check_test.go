@@ -12,7 +12,7 @@ import (
 
 func writeTokenFile(t *testing.T, dir, name string, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 		t.Fatalf("write token file: %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ const (
 
 func writeTestKubeconfig(t *testing.T, path string, config *api.Config) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := clientcmd.WriteToFile(*config, path); err != nil {
@@ -610,7 +611,7 @@ func TestKube_DryRunWritesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(after) != string(before) {
+			if !bytes.Equal(after, before) {
 				t.Errorf("dry run changed %s", target)
 			}
 			for _, f := range []string{target + ".bak", filepath.Join(dir, "exported.yaml")} {
@@ -683,7 +684,7 @@ func TestKube_DryRunFromEnv(t *testing.T) {
 				}
 			})
 
-			if after, _ := os.ReadFile(target); string(after) != string(before) {
+			if after, _ := os.ReadFile(target); !bytes.Equal(after, before) {
 				t.Errorf("CFGCTL_DRY_RUN changed %s", target)
 			}
 			if _, err := os.Stat(target + ".bak"); !os.IsNotExist(err) {

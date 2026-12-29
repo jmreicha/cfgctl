@@ -56,7 +56,7 @@ func TestWriteConfigFile_CreatesFileAndDirs(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "subdir", "config")
 
-	if err := WriteConfigFile(path, []byte("content"), 0600); err != nil {
+	if err := WriteConfigFile(path, []byte("content"), 0o600); err != nil {
 		t.Fatalf("WriteConfigFile: %v", err)
 	}
 
@@ -73,7 +73,7 @@ func TestWriteConfigFile_SetsPermissions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
 
-	if err := WriteConfigFile(path, []byte("x"), 0600); err != nil {
+	if err := WriteConfigFile(path, []byte("x"), 0o600); err != nil {
 		t.Fatalf("WriteConfigFile: %v", err)
 	}
 
@@ -81,7 +81,7 @@ func TestWriteConfigFile_SetsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat: %v", err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %o, want 0600", info.Mode().Perm())
 	}
 }
@@ -89,10 +89,10 @@ func TestWriteConfigFile_SetsPermissions(t *testing.T) {
 func TestWriteConfigFile_MkdirAllFails(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "blocker")
-	_ = os.WriteFile(blocker, []byte("x"), 0600)
+	_ = os.WriteFile(blocker, []byte("x"), 0o600)
 
 	path := filepath.Join(blocker, "subdir", "config")
-	if err := WriteConfigFile(path, []byte("content"), 0600); err == nil {
+	if err := WriteConfigFile(path, []byte("content"), 0o600); err == nil {
 		t.Error("expected error when parent path is a file")
 	}
 }
@@ -100,9 +100,9 @@ func TestWriteConfigFile_MkdirAllFails(t *testing.T) {
 func TestWriteConfigFile_OverwritesExisting(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("old"), 0600)
+	_ = os.WriteFile(path, []byte("old"), 0o600)
 
-	if err := WriteConfigFile(path, []byte("new"), 0600); err != nil {
+	if err := WriteConfigFile(path, []byte("new"), 0o600); err != nil {
 		t.Fatalf("WriteConfigFile: %v", err)
 	}
 
@@ -129,7 +129,7 @@ func TestCheckExistingOutput_NoFile(t *testing.T) {
 func TestCheckExistingOutput_FileExistsNoForce(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("x"), 0600)
+	_ = os.WriteFile(path, []byte("x"), 0o600)
 
 	result := NewResult("p")
 	opts := &GenerateOptions{Force: false, DryRun: false}
@@ -148,7 +148,7 @@ func TestCheckExistingOutput_FileExistsNoForce(t *testing.T) {
 func TestCheckExistingOutput_FileExistsWithForce(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("x"), 0600)
+	_ = os.WriteFile(path, []byte("x"), 0o600)
 
 	result := NewResult("p")
 	opts := &GenerateOptions{Force: true}
@@ -161,7 +161,7 @@ func TestCheckExistingOutput_FileExistsWithForce(t *testing.T) {
 func TestCheckExistingOutput_FileExistsWithReplace(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("x"), 0600)
+	_ = os.WriteFile(path, []byte("x"), 0o600)
 
 	result := NewResult("p")
 	opts := &GenerateOptions{Replace: true}
@@ -174,7 +174,7 @@ func TestCheckExistingOutput_FileExistsWithReplace(t *testing.T) {
 func TestCheckExistingOutput_DryRun(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("x"), 0600)
+	_ = os.WriteFile(path, []byte("x"), 0o600)
 
 	result := NewResult("p")
 	opts := &GenerateOptions{DryRun: true}
@@ -187,7 +187,7 @@ func TestCheckExistingOutput_DryRun(t *testing.T) {
 func TestCheckExistingOutput_NilOpts(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config")
-	_ = os.WriteFile(path, []byte("x"), 0600)
+	_ = os.WriteFile(path, []byte("x"), 0o600)
 
 	result := NewResult("p")
 
@@ -259,7 +259,7 @@ func TestBaseProvider_Backup_NoFile(t *testing.T) {
 func TestBaseProvider_Backup_ExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.WriteFile(cfgPath, []byte("cfg"), 0600)
+	_ = os.WriteFile(cfgPath, []byte("cfg"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	path, err := b.Backup(context.Background())
@@ -317,7 +317,7 @@ func TestBaseProvider_NeedsBackup_Disabled(t *testing.T) {
 func TestBaseProvider_NeedsBackup_FileExistsNoForce(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.WriteFile(cfgPath, []byte("x"), 0600)
+	_ = os.WriteFile(cfgPath, []byte("x"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	needs, err := b.NeedsBackup(&GenerateOptions{Force: false})
@@ -332,7 +332,7 @@ func TestBaseProvider_NeedsBackup_FileExistsNoForce(t *testing.T) {
 func TestBaseProvider_NeedsBackup_FileExistsWithForce(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.WriteFile(cfgPath, []byte("x"), 0600)
+	_ = os.WriteFile(cfgPath, []byte("x"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	needs, err := b.NeedsBackup(&GenerateOptions{Force: true})
@@ -347,7 +347,7 @@ func TestBaseProvider_NeedsBackup_FileExistsWithForce(t *testing.T) {
 func TestBaseProvider_NeedsBackup_FileExistsWithReplace(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.WriteFile(cfgPath, []byte("x"), 0600)
+	_ = os.WriteFile(cfgPath, []byte("x"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	needs, err := b.NeedsBackup(&GenerateOptions{Replace: true})
@@ -387,7 +387,7 @@ func TestBaseProvider_Clean_EmptyPath(t *testing.T) {
 func TestBaseProvider_Clean_ExistingFile(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.WriteFile(cfgPath, []byte("x"), 0600)
+	_ = os.WriteFile(cfgPath, []byte("x"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	if err := b.Clean(context.Background()); err != nil {
@@ -401,8 +401,8 @@ func TestBaseProvider_Clean_ExistingFile(t *testing.T) {
 func TestBaseProvider_Clean_RemoveError(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config")
-	_ = os.MkdirAll(cfgPath, 0700)
-	_ = os.WriteFile(filepath.Join(cfgPath, "child"), []byte("x"), 0600)
+	_ = os.MkdirAll(cfgPath, 0o700)
+	_ = os.WriteFile(filepath.Join(cfgPath, "child"), []byte("x"), 0o600)
 
 	b := newTestBase(true, cfgPath)
 	if err := b.Clean(context.Background()); err == nil {

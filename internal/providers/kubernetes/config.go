@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"gopkg.in/yaml.v3"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 //nolint:gochecknoinits // Required for registering provider config factory

@@ -78,7 +78,7 @@ func writeKubeconfig(path string, config *api.Config) error {
 	if dryRun {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
 	return clientcmd.WriteToFile(*config, path)
@@ -375,7 +375,7 @@ Examples:
 				return nil
 			}
 
-			if err := os.MkdirAll(filepath.Dir(output), 0700); err != nil {
+			if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 				return fmt.Errorf("create directory: %w", err)
 			}
 			if err := writePrivate(output, content); err != nil {

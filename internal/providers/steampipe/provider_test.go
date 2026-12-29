@@ -941,12 +941,12 @@ connection "manual_block" {
 			spcDir := t.TempDir()
 
 			awsConfigPath := filepath.Join(awsDir, "config")
-			if err := os.WriteFile(awsConfigPath, []byte(awsConfig), 0600); err != nil {
+			if err := os.WriteFile(awsConfigPath, []byte(awsConfig), 0o600); err != nil {
 				t.Fatalf("write aws config: %v", err)
 			}
 
 			spcPath := filepath.Join(spcDir, "aws.spc")
-			if err := os.WriteFile(spcPath, []byte(existingSPC), 0600); err != nil {
+			if err := os.WriteFile(spcPath, []byte(existingSPC), 0o600); err != nil {
 				t.Fatalf("write spc: %v", err)
 			}
 

@@ -10,9 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 // ProviderName is the unique identifier for the Kubernetes provider.
@@ -250,7 +251,7 @@ func (p *Provider) writeKubeconfig(outputPath string, mergeConfig *api.Config, r
 		return errors.New("kubernetes config path is empty")
 	}
 
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(outputPath), 0o700); err != nil {
 		return fmt.Errorf("create kubeconfig directory: %w", err)
 	}
 

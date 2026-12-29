@@ -103,7 +103,7 @@ func (p *Provider) Generate(ctx context.Context, opts *core.GenerateOptions) (*c
 		return result, nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(outputPath), 0o700); err != nil {
 		return nil, fmt.Errorf("failed to create config directory: %w", err)
 	}
 
@@ -204,18 +204,18 @@ func allowCredentialsWrite(credentialsEnabled bool, credentialsPath string, opts
 }
 
 func writeConfigFile(outputPath, content string) error {
-	if err := os.WriteFile(outputPath, []byte(content), 0600); err != nil {
+	if err := os.WriteFile(outputPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 	return nil
 }
 
 func writeCredentialsFile(credentialsPath, content string) error {
-	if err := os.MkdirAll(filepath.Dir(credentialsPath), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(credentialsPath), 0o700); err != nil {
 		return fmt.Errorf("failed to create credentials directory: %w", err)
 	}
 
-	if err := os.WriteFile(credentialsPath, []byte(content), 0600); err != nil {
+	if err := os.WriteFile(credentialsPath, []byte(content), 0o600); err != nil {
 		return fmt.Errorf("failed to write credentials file: %w", err)
 	}
 	return nil

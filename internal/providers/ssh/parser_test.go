@@ -299,7 +299,7 @@ func TestWriteConfig(t *testing.T) {
 	}
 
 	// Verify permissions (0600)
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("file permissions = %o, want 0600", info.Mode().Perm())
 	}
 

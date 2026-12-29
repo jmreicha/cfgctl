@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/spf13/cobra"
+
 	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/jmreicha/cfgctl/internal/ui"
-	"github.com/spf13/cobra"
 )
 
 // printGenerateResults outputs the results of generation to stdout.

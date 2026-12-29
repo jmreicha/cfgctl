@@ -88,7 +88,7 @@ func TestE2E_SSHProvider_GenerateWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to stat config file: %v", err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("file permissions = %o, want 0600", info.Mode().Perm())
 	}
 
@@ -195,7 +195,7 @@ Host existing2.com
 Host *
     ServerAliveInterval 30
 `
-	if err := os.WriteFile(configPath, []byte(existingConfig), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(existingConfig), 0o600); err != nil {
 		t.Fatalf("failed to create existing config: %v", err)
 	}
 

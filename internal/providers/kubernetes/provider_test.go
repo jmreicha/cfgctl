@@ -280,7 +280,7 @@ func TestProvider_Clean(t *testing.T) {
 		configPath := filepath.Join(tmpDir, "config")
 
 		// Create a file to clean
-		if err := os.WriteFile(configPath, []byte("test"), 0600); err != nil {
+		if err := os.WriteFile(configPath, []byte("test"), 0o600); err != nil {
 			t.Fatalf("failed to create test file: %v", err)
 		}
 
@@ -421,10 +421,10 @@ func TestProvider_GenerateExistingFileNoForce(t *testing.T) {
 	configPath := filepath.Join(tmpDir, "config")
 
 	// Create existing file
-	if err := os.MkdirAll(filepath.Dir(configPath), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
 		t.Fatalf("failed to create directory: %v", err)
 	}
-	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
 		t.Fatalf("failed to create existing file: %v", err)
 	}
 
@@ -463,7 +463,7 @@ func TestProvider_GenerateExistingFileSkipsDiscovery(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	if err := os.WriteFile(configPath, []byte("existing"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("existing"), 0o600); err != nil {
 		t.Fatalf("create test file: %v", err)
 	}
 
@@ -492,7 +492,7 @@ func TestProvider_GenerateExistingFileForceProceeds(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
 		t.Fatalf("create test file: %v", err)
 	}
 
@@ -517,7 +517,7 @@ func TestProvider_GenerateDryRunBypassesExistingCheck(t *testing.T) {
 	tmpDir := t.TempDir()
 	configPath := filepath.Join(tmpDir, "config")
 
-	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
 		t.Fatalf("create test file: %v", err)
 	}
 
@@ -652,7 +652,7 @@ func TestProvider_NeedsBackup(t *testing.T) {
 			if tt.setupFile && tt.provider.config != nil {
 				tmpDir := t.TempDir()
 				configPath := filepath.Join(tmpDir, "config")
-				if err := os.WriteFile(configPath, []byte("test"), 0600); err != nil {
+				if err := os.WriteFile(configPath, []byte("test"), 0o600); err != nil {
 					t.Fatalf("failed to create test file: %v", err)
 				}
 				tt.provider.config.ConfigPath = configPath
@@ -722,7 +722,7 @@ func TestProvider_writeKubeconfig(t *testing.T) {
 	t.Run("file exists overwrites", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		configPath := filepath.Join(tmpDir, "config")
-		if err := os.WriteFile(configPath, []byte("test"), 0600); err != nil {
+		if err := os.WriteFile(configPath, []byte("test"), 0o600); err != nil {
 			t.Fatalf("failed to create test file: %v", err)
 		}
 
@@ -787,7 +787,7 @@ func TestProvider_buildKubeconfig(t *testing.T) {
 	t.Run("merge-only mode with no discovered clusters", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		mergeDir := filepath.Join(tmpDir, "merge")
-		if err := os.MkdirAll(mergeDir, 0700); err != nil {
+		if err := os.MkdirAll(mergeDir, 0o700); err != nil {
 			t.Fatalf("failed to create merge dir: %v", err)
 		}
 
@@ -867,7 +867,7 @@ func TestProvider_buildKubeconfig(t *testing.T) {
 	t.Run("merge enabled with discovered clusters", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		mergeDir := filepath.Join(tmpDir, "merge")
-		if err := os.MkdirAll(mergeDir, 0700); err != nil {
+		if err := os.MkdirAll(mergeDir, 0o700); err != nil {
 			t.Fatalf("failed to create merge dir: %v", err)
 		}
 
@@ -926,7 +926,7 @@ users:
   user: {}
 current-context: manual-context
 `
-		if err := os.WriteFile(configPath, []byte(existingKubeconfig), 0600); err != nil {
+		if err := os.WriteFile(configPath, []byte(existingKubeconfig), 0o600); err != nil {
 			t.Fatalf("write existing kubeconfig: %v", err)
 		}
 

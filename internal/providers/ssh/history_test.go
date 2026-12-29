@@ -182,7 +182,7 @@ echo hello
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			histFile := filepath.Join(tmpDir, "history")
-			if err := os.WriteFile(histFile, []byte(tt.content), 0600); err != nil {
+			if err := os.WriteFile(histFile, []byte(tt.content), 0o600); err != nil {
 				t.Fatalf("failed to write test history file: %v", err)
 			}
 

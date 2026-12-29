@@ -6,8 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/spf13/cobra"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 type checkRow struct {

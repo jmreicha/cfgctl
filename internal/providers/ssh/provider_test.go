@@ -377,7 +377,7 @@ func TestProvider_GenerateIntegration(t *testing.T) {
 	}
 
 	// Verify permissions
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Errorf("file permissions = %o, want 0600", info.Mode().Perm())
 	}
 
@@ -421,7 +421,7 @@ func TestProvider_GenerateWithExistingConfig(t *testing.T) {
 Host *
     ServerAliveInterval 30
 `
-	if err := os.WriteFile(configPath, []byte(existingConfig), 0600); err != nil {
+	if err := os.WriteFile(configPath, []byte(existingConfig), 0o600); err != nil {
 		t.Fatalf("failed to create existing config: %v", err)
 	}
 
@@ -690,7 +690,7 @@ func TestGenerateReplaceDropsManualHosts(t *testing.T) {
   HostName 10.0.0.99
   User admin
 `
-			if err := os.WriteFile(configPath, []byte(existing), 0600); err != nil {
+			if err := os.WriteFile(configPath, []byte(existing), 0o600); err != nil {
 				t.Fatalf("write existing config: %v", err)
 			}
 

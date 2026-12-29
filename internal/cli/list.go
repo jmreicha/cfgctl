@@ -3,8 +3,9 @@ package cli
 import (
 	"fmt"
 
-	"github.com/jmreicha/cfgctl/internal/core"
 	"github.com/spf13/cobra"
+
+	"github.com/jmreicha/cfgctl/internal/core"
 )
 
 func newListCmd() *cobra.Command {

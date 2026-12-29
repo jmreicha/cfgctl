@@ -75,7 +75,7 @@ func (p *Provider) Generate(_ context.Context, opts *core.GenerateOptions) (*cor
 		return result, nil
 	}
 
-	if err := core.WriteConfigFile(configPath, []byte(configContent), 0600); err != nil {
+	if err := core.WriteConfigFile(configPath, []byte(configContent), 0o600); err != nil {
 		return nil, fmt.Errorf("failed to write config file: %w", err)
 	}
 
